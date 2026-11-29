@@ -93,6 +93,7 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 	rep.Flavor = &probe.Flavor
 	rep.Ignored = ignored
 	rep.Host = host
+	rep.Sizes = readSizes(ctx, probe)
 	rep.Score, rep.Health = healthScore(probe, advice)
 	rep.GradeLetter = gradeFor(rep.Score)
 	return rep, nil

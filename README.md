@@ -108,6 +108,10 @@ With `-os-inspect`, mytuner finds the server process: the peer of the Unix socke
 
 The host is dedicated when the other processes use at most 15% of the RAM. The memory advice then uses the cgroup limit, or the RAM when there is no limit. On a shared host it uses the RAM less the other processes, when that is lower. The JSON report gives these values in `host`: `mem_total`, `mem_limit`, `cpu_limit`, `other_rss`, `budget`, `dedicated` and the 5 largest `others`. With `-container` it also gives `container`, `image` and the published `ports`.
 
+## Sizes
+
+The JSON report gives the size of the user databases in `sizes`, in bytes. `total` is the data and the indexes of all the user databases. `databases` gives `data`, `index`, `total`, `tables` and `rows` for each database, the largest first. `largest` gives the 10 largest tables. The values come from information_schema.TABLES, so they are the estimates of the storage engines.
+
 ## What it checks
 
 | Check | From MySQLTuner |

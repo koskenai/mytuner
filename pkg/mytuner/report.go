@@ -61,6 +61,8 @@ type Report struct {
 	// Host is the server process on this host and its memory budget. It is set when OS
 	// inspection is on and mytuner finds the server process.
 	Host *Host `json:"host,omitempty"`
+	// Sizes is the size of each user database and the largest tables.
+	Sizes *Sizes `json:"sizes,omitempty"`
 	// Ignored counts the findings dropped by Options.Ignore.
 	Ignored int `json:"ignored,omitempty"`
 }
