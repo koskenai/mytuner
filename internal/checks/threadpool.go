@@ -42,7 +42,7 @@ func (ThreadPoolCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			out = append(out, mytuner.Advice{ID: "threadpool.recommend-enable", Level: mytuner.Warn, Section: section,
 				Title:   "Thread pool off with many connections",
 				Message: fmt.Sprintf("The thread pool is off and Max_used_connections is %s (512 or more).", p.S("Max_used_connections")),
-				Detail:  fmt.Sprintf("Set thread_handling=pool-of-threads. The thread pool is recommended for servers with max_connections >= 512 (currently %s).", dash(p.V("max_connections"))),
+				Detail:  fmt.Sprintf("Set thread_handling=pool-of-threads. The thread pool is the recommended choice for servers with max_connections >= 512 (now %s).", dash(p.V("max_connections"))),
 				DocRef:  docThreadPool})
 		}
 		return out

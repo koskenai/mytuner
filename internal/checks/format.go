@@ -90,7 +90,7 @@ func queryFailed(id, section, what string, err error) mytuner.Advice {
 		Section: section,
 		Title:   "Could not read " + what,
 		Message: fmt.Sprintf("The query for %s failed: %v.", what, err),
-		Detail:  "The user may lack a privilege. mytuner needs SELECT, PROCESS, SHOW DATABASES and REPLICATION CLIENT, and SELECT on performance_schema, sys and mysql.",
+		Detail:  "The account of mytuner may not have a necessary privilege. mytuner needs SELECT, PROCESS, SHOW DATABASES and REPLICATION CLIENT. It also needs SELECT on performance_schema, sys and mysql.",
 	}
 }
 

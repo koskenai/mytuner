@@ -53,7 +53,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 				Detail:  "Use TLS for all connections to the server."})
 		} else {
 			add(mytuner.Advice{ID: "ssl.session-encrypted", Level: mytuner.OK, Title: "Connection encrypted",
-				Message: fmt.Sprintf("The connection of mytuner to the server is encrypted with %s.", c)})
+				Message: fmt.Sprintf("The connection of mytuner to the server uses the cipher %s.", c)})
 		}
 	}
 
@@ -98,7 +98,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			p.secrec("ssl.tls-insecure-versions", 1)
 			add(mytuner.Advice{ID: "ssl.tls-insecure-versions", Level: mytuner.Warn, Title: "Insecure TLS versions",
 				Message: fmt.Sprintf("tls_version is %s, which includes TLSv1.0 or TLSv1.1.", tv),
-				Detail:  "Disable TLSv1.0 and TLSv1.1: tls_version = 'TLSv1.2,TLSv1.3'.", DocRef: p.docVar("tls_version")})
+				Detail:  "Disable TLSv1.0 and TLSv1.1. Set tls_version = 'TLSv1.2,TLSv1.3'.", DocRef: p.docVar("tls_version")})
 		}
 		if !modern {
 			p.secrec("ssl.tls-no-modern-version", 1)
@@ -135,7 +135,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		hs := p.V("have_ssl")
 		if p.GE(11, 4, 0) && p.MariaDB() && (hs == "YES" || hs == "ON") {
 			add(mytuner.Advice{ID: "ssl.mariadb-zero-config-tls", Level: mytuner.OK, Title: "Zero-configuration TLS",
-				Message: "TLS is active without ssl_cert or ssl_key: MariaDB zero-configuration TLS is in use."})
+				Message: "TLS is active without ssl_cert or ssl_key. MariaDB uses zero-configuration TLS."})
 		} else {
 			p.secrec("ssl.no-certificates", 1)
 			add(mytuner.Advice{ID: "ssl.no-certificates", Level: mytuner.Warn, Title: "No TLS certificate",
@@ -191,7 +191,7 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 	const s = sslSection
 	if !p.Local {
 		return []mytuner.Advice{{ID: "ssl.certificates-not-read", Level: mytuner.Info, Section: s, Title: "Certificate files not read",
-			Message: "The server is not on this host, so its certificate files were not read.",
+			Message: "The server is not on this host, so mytuner did not read its certificate files.",
 			Detail:  "Run mytuner on the database host with -os-inspect to check the expiry dates."}}
 	}
 	var out []mytuner.Advice
@@ -222,15 +222,15 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 			missing := os.IsNotExist(err)
 			what := "is not readable"
 			if missing {
-				what = "was not found"
+				what = "does not exist"
 			}
 			switch {
 			case inDatadir && missing:
 				add(mytuner.Advice{ID: "ssl.certificate-missing-datadir", Level: mytuner.Info, Title: c.desc + " not found",
-					Message: fmt.Sprintf("%s file %s (%s) was not found in the data directory or is not accessible, so it was not checked.", c.desc, path, c.v)})
+					Message: fmt.Sprintf("%s file %s (%s) is not in the data directory or is not accessible. mytuner did not check it.", c.desc, path, c.v)})
 			case inDatadir:
 				add(mytuner.Advice{ID: "ssl.certificate-unreadable-datadir", Level: mytuner.Info, Title: c.desc + " not readable",
-					Message: fmt.Sprintf("%s file %s (%s) in the data directory is not readable, so it was not checked.", c.desc, path, c.v)})
+					Message: fmt.Sprintf("%s file %s (%s) in the data directory is not readable. mytuner did not check it.", c.desc, path, c.v)})
 			case missing:
 				add(mytuner.Advice{ID: "ssl.certificate-missing", Level: mytuner.Warn, Title: c.desc + " not found",
 					Message: fmt.Sprintf("%s file %s (%s) %s.", c.desc, path, c.v, what), DocRef: p.docVar(c.v)})
@@ -255,7 +255,7 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 		if cert == nil {
 			// perl: openssl failing to read the file prints nothing in Perl.
 			add(mytuner.Advice{ID: "ssl.certificate-unparsable", Level: mytuner.Info, Title: c.desc + " not parsed",
-				Message: fmt.Sprintf("%s file %s holds no PEM certificate that could be read, so its expiry date is unknown.", c.desc, path)})
+				Message: fmt.Sprintf("%s file %s holds no readable PEM certificate, so its expiry date is unknown.", c.desc, path)})
 			continue
 		}
 		end := cert.NotAfter.UTC()
@@ -352,7 +352,7 @@ func sslRemoteUsers(ctx context.Context, p *Probe) []mytuner.Advice {
 		p.secrec("ssl.remote-users-without-ssl", 1)
 		return []mytuner.Advice{{ID: "ssl.remote-users-without-ssl", Level: mytuner.Warn, Section: s, Title: "Remote accounts without TLS",
 			Message: fmt.Sprintf("%d account(s) can connect remotely without TLS: %s.", len(users), securityList(users)),
-			Detail:  "Require TLS for remote accounts: ALTER USER ... REQUIRE SSL."}}
+			Detail:  "Require TLS for the remote accounts with ALTER USER ... REQUIRE SSL."}}
 	}
 	return []mytuner.Advice{{ID: "ssl.remote-users-ssl-required", Level: mytuner.OK, Section: s, Title: "Remote accounts require TLS",
 		Message: "Every remote account requires TLS, or there are no remote accounts."}}

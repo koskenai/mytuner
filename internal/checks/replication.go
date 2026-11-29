@@ -204,7 +204,7 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 		"XA support: " + dash(p.V("innodb_support_xa")),
 		"Semi-synchronous replication, source side: " + semi("rpl_semi_sync_master_enabled", "rpl_semi_sync_source_enabled"),
 		"Semi-synchronous replication, replica side: " + semi("rpl_semi_sync_slave_enabled", "rpl_semi_sync_replica_enabled"),
-	}, "; ") + "."
+	}, ". ") + "."
 	var msg string
 	switch {
 	case len(p.Repl) == 0 && len(p.Replicas) == 0:
@@ -242,11 +242,11 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 		if p.V("read_only") == "OFF" {
 			add(mytuner.Advice{ID: "replication.replica-read-only-off", Level: mytuner.Warn,
 				Title:   "Replica accepts writes",
-				Message: "This replica is running with read_only OFF.",
+				Message: "This replica runs with read_only OFF.",
 				Detail:  "Set read_only = ON so that clients cannot write to the replica.", DocRef: p.docVar("read_only")})
 		} else {
 			add(mytuner.Advice{ID: "replication.replica-read-only-on", Level: mytuner.OK,
-				Title: "Replica is read-only", Message: "This replica is running with read_only ON.", DocRef: p.docVar("read_only")})
+				Title: "Replica is read-only", Message: "This replica runs with read_only ON.", DocRef: p.docVar("read_only")})
 		}
 	}
 
@@ -260,7 +260,7 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 			add(mytuner.Advice{ID: "replication.mariadb-parallel-on", Level: mytuner.OK,
 				Title:   "Parallel replication on",
 				Message: fmt.Sprintf("Parallel replication is enabled with %s threads (%s).", threads, tname),
-				Detail:  "Make sure binlog_format = ROW is set on the source so parallel replication works well.", DocRef: docMariaDBPar})
+				Detail:  "Make sure that the source uses binlog_format = ROW, so that parallel replication works well.", DocRef: docMariaDBPar})
 			if p.GE(10, 5, 0) {
 				mode, mname, ok := replFirst(p.Var, "slave_parallel_mode", "replica_parallel_mode")
 				if !ok {
@@ -335,7 +335,7 @@ func replChannelStatus(p *Probe, add func(mytuner.Advice), ch map[string]string,
 			Title:   "Replica lagging",
 			Message: fmt.Sprintf("This replica is %s seconds behind its source.", sbr) + label, DocRef: docReplication}
 		if advanced {
-			a.Detail = "The lag is likely SQL-bound: the applier thread is the bottleneck."
+			a.Detail = "The lag is likely SQL-bound. The applier thread is the bottleneck."
 		}
 		add(a)
 	default:
@@ -365,7 +365,7 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 		add(mytuner.Advice{ID: "replication.gtid-gap", Level: mytuner.Warn,
 			Title:   "GTID gaps",
 			Message: fmt.Sprintf("The executed GTID set has gaps (source UUIDs with gaps: %d).", len(gaps)),
-			Detail:  "Check replication consistency. " + strings.Join(gaps, "; ") + ".", DocRef: p.docVar("gtid_executed")})
+			Detail:  "Check replication consistency. " + strings.Join(gaps, ", ") + ".", DocRef: p.docVar("gtid_executed")})
 	} else if gtidSet != "" && gtidSet != "NULL" {
 		add(mytuner.Advice{ID: "replication.gtid-contiguous", Level: mytuner.OK,
 			Title: "GTID set contiguous", Message: "The executed GTID set has no gaps."})
@@ -421,7 +421,7 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 		add = func(a mytuner.Advice) {
 			if a.Level == mytuner.Warn {
 				a.Level = mytuner.Todo
-				a.Detail = strings.TrimSpace(a.Detail + " This server does not replicate yet; it matters when you add a replica.")
+				a.Detail = strings.TrimSpace(a.Detail + " This server does not replicate yet. The setting is important when you add a replica.")
 			}
 			orig(a)
 		}
@@ -433,21 +433,21 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 	} else if gtidMode != "" {
 		add(mytuner.Advice{ID: "replication.gtid-off", Level: mytuner.Warn,
 			Title:   "GTID not on",
-			Message: fmt.Sprintf("gtid_mode is %s. ON is recommended.", gtidMode),
+			Message: fmt.Sprintf("gtid_mode is %s. The recommended value is ON.", gtidMode),
 			Detail:  "Set gtid_mode = ON to enable global transaction identifier replication.", DocRef: p.docVar("gtid_mode")})
 	}
 	if v := p.V("enforce_gtid_consistency"); v != "ON" && v != "" {
 		add(mytuner.Advice{ID: "replication.enforce-gtid-consistency-off", Level: mytuner.Warn,
 			Title:   "GTID consistency not enforced",
-			Message: fmt.Sprintf("enforce_gtid_consistency is %s. ON is recommended.", v),
+			Message: fmt.Sprintf("enforce_gtid_consistency is %s. The recommended value is ON.", v),
 			Detail:  "Set enforce_gtid_consistency = ON to prevent unsafe replication operations.", DocRef: p.docVar("enforce_gtid_consistency")})
 	}
 	// perl: the galera check also requires ROW on a Galera node; report it there only.
 	if v := p.V("binlog_format"); v != "ROW" && v != "" && !galeraCoversNode(p) {
 		add(mytuner.Advice{ID: "replication.binlog-format-not-row", Level: mytuner.Warn,
 			Title:   "Binary log format not ROW",
-			Message: fmt.Sprintf("binlog_format is %s. ROW is recommended.", v),
-			Detail:  "Set binlog_format = ROW for robust GTID and replication consistency.", DocRef: p.docVar("binlog_format")})
+			Message: fmt.Sprintf("binlog_format is %s. The recommended value is ROW.", v),
+			Detail:  "Set binlog_format = ROW for better GTID and replication consistency.", DocRef: p.docVar("binlog_format")})
 	}
 	if v, ok := p.Var["binlog_transaction_dependency_tracking"]; ok && v == "COMMIT_ORDER" {
 		add(mytuner.Advice{ID: "replication.dependency-tracking-commit-order", Level: mytuner.Warn,
@@ -482,7 +482,7 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 		if wait == "AFTER_COMMIT" {
 			add(mytuner.Advice{ID: "replication.semi-sync-after-commit", Level: mytuner.Warn,
 				Title:   "Semi-sync waits after commit",
-				Message: fmt.Sprintf("%s is AFTER_COMMIT. AFTER_SYNC is recommended.", wname),
+				Message: fmt.Sprintf("%s is AFTER_COMMIT. The recommended value is AFTER_SYNC.", wname),
 				Detail:  fmt.Sprintf("Set %s = AFTER_SYNC to avoid phantom reads after a crash.", wname), DocRef: p.docVar(wname)})
 		}
 	}
@@ -490,7 +490,7 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 	if v, ok := p.Var["innodb_checksums"]; ok && v != "ON" && v != "1" {
 		add(mytuner.Advice{ID: "replication.innodb-checksums-off", Level: mytuner.Bad,
 			Title:   "InnoDB checksums off",
-			Message: "innodb_checksums is disabled. Page corruption can go undetected.",
+			Message: "innodb_checksums is disabled. The server may not detect page corruption.",
 			Detail:  "Enable innodb_checksums = ON to protect against InnoDB page corruption.", DocRef: p.docVar("innodb_checksums")})
 	}
 	if algo, ok := p.Var["innodb_checksum_algorithm"]; ok {
@@ -499,14 +499,14 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 			if algo != "full_crc32" && algo != "strict_full_crc32" {
 				add(mytuner.Advice{ID: "replication.innodb-checksum-algorithm", Level: mytuner.Warn,
 					Title:   "InnoDB checksum algorithm",
-					Message: fmt.Sprintf("innodb_checksum_algorithm is %s. full_crc32 is recommended.", algo),
+					Message: fmt.Sprintf("innodb_checksum_algorithm is %s. The recommended value is full_crc32.", algo),
 					Detail:  "Set innodb_checksum_algorithm = full_crc32 for better performance and integrity.", DocRef: p.docVar("innodb_checksum_algorithm")})
 			}
 		} else if !p.MariaDB() && p.GE(8, 0, 0) {
 			if algo != "crc32" && algo != "full_crc32" && algo != "strict_crc32" {
 				add(mytuner.Advice{ID: "replication.innodb-checksum-algorithm", Level: mytuner.Warn,
 					Title:   "InnoDB checksum algorithm",
-					Message: fmt.Sprintf("innodb_checksum_algorithm is %s. crc32 is recommended.", algo),
+					Message: fmt.Sprintf("innodb_checksum_algorithm is %s. The recommended value is crc32.", algo),
 					Detail:  "Set innodb_checksum_algorithm = crc32.", DocRef: p.docVar("innodb_checksum_algorithm")})
 			}
 		}
@@ -514,7 +514,7 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 	if v, ok := p.Var["innodb_log_checksums"]; ok && v != "ON" && v != "1" {
 		add(mytuner.Advice{ID: "replication.innodb-log-checksums-off", Level: mytuner.Bad,
 			Title:   "Redo log checksums off",
-			Message: "innodb_log_checksums is disabled. Corruption can go undetected during crash recovery.",
+			Message: "innodb_log_checksums is disabled. Crash recovery may not detect corruption.",
 			Detail:  "Enable innodb_log_checksums = ON.", DocRef: p.docVar("innodb_log_checksums")})
 	}
 	if v, ok := p.Var["innodb_doublewrite"]; ok && (v == "OFF" || v == "0") {
@@ -526,26 +526,26 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 	if v, ok := p.Var["binlog_checksum"]; ok && v == "NONE" {
 		add(mytuner.Advice{ID: "replication.binlog-checksum-none", Level: mytuner.Warn,
 			Title:   "Binary log checksum off",
-			Message: "binlog_checksum is NONE. CRC32 is recommended.",
+			Message: "binlog_checksum is NONE. The recommended value is CRC32.",
 			Detail:  "Set binlog_checksum = CRC32.", DocRef: p.docVar("binlog_checksum")})
 	}
 	if v, name, _ := replFirst(p.Var, "source_verify_checksum", "master_verify_checksum"); v == "OFF" || v == "0" {
 		add(mytuner.Advice{ID: "replication.source-verify-checksum-off", Level: mytuner.Warn,
-			Title:   "Source does not verify checksums",
-			Message: fmt.Sprintf("%s is OFF. ON is recommended.", name),
-			Detail:  fmt.Sprintf("Set %s = ON so the source verifies binary log events with their checksums.", name), DocRef: p.docVar(name)})
+			Title:   "Source does not check checksums",
+			Message: fmt.Sprintf("%s is OFF. The recommended value is ON.", name),
+			Detail:  fmt.Sprintf("Set %s = ON so the source checks the checksums of the binary log events.", name), DocRef: p.docVar(name)})
 	}
 	if v, name, _ := replFirst(p.Var, "replica_sql_verify_checksum", "slave_sql_verify_checksum"); v == "OFF" || v == "0" {
 		add(mytuner.Advice{ID: "replication.replica-verify-checksum-off", Level: mytuner.Warn,
-			Title:   "Replica does not verify checksums",
-			Message: fmt.Sprintf("%s is OFF. ON is recommended.", name),
+			Title:   "Replica does not check checksums",
+			Message: fmt.Sprintf("%s is OFF. The recommended value is ON.", name),
 			Detail:  fmt.Sprintf("Set %s = ON.", name), DocRef: p.docVar(name)})
 	}
 	if v, name, _ := replFirst(p.Var, "replica_skip_verify_binlog_checksum", "slave_skip_verify_binlog_checksum"); v == "ON" || v == "1" {
 		add(mytuner.Advice{ID: "replication.replica-skip-verify-checksum", Level: mytuner.Warn,
-			Title:   "Replica skips checksum verification",
-			Message: fmt.Sprintf("%s is ON. OFF is recommended.", name),
-			Detail:  fmt.Sprintf("Set %s = OFF so the replica verifies binary log checksums.", name), DocRef: p.docVar(name)})
+			Title:   "Replica skips the checksum check",
+			Message: fmt.Sprintf("%s is ON. The recommended value is OFF.", name),
+			Detail:  fmt.Sprintf("Set %s = OFF so the replica checks the binary log checksums.", name), DocRef: p.docVar(name)})
 	}
 }
 
@@ -612,7 +612,7 @@ func replGroupReplication(ctx context.Context, p *Probe, add func(mytuner.Advice
 					add(mytuner.Advice{ID: "replication.group-primary-count", Level: mytuner.Bad,
 						Title:   "Wrong number of primaries",
 						Message: fmt.Sprintf("The group runs in single-primary mode but has %d primary members.", primary),
-						Detail:  "Investigate the member roles: single-primary mode requires exactly 1 primary member.", DocRef: docGroupRepl})
+						Detail:  "Examine the member roles. Single-primary mode requires exactly 1 primary member.", DocRef: docGroupRepl})
 				}
 			} else {
 				add(mytuner.Advice{ID: "replication.group-multi-primary", Level: mytuner.OK,
@@ -661,7 +661,7 @@ func replGroupReplication(ctx context.Context, p *Probe, add func(mytuner.Advice
 				if proposed > 0 {
 					ratio := rollbacks / proposed
 					limit := 0.02
-					rec := "High multi-primary conflict rate. Consider single-primary mode or tune group_replication_flow_control_period."
+					rec := "The multi-primary conflict rate is high. Consider single-primary mode, or tune group_replication_flow_control_period."
 					if singlePrimary {
 						limit = 0.05
 						rec = "Reduce write concurrency or the size of the transactions."
@@ -669,7 +669,7 @@ func replGroupReplication(ctx context.Context, p *Probe, add func(mytuner.Advice
 					if ratio > limit {
 						add(mytuner.Advice{ID: "replication.group-rollback-ratio", Level: mytuner.Warn,
 							Title:   "High certification rollbacks",
-							Message: fmt.Sprintf("%.2f%% of the local transactions were rolled back by certification (threshold %.1f%%).", ratio*100, limit*100),
+							Message: fmt.Sprintf("Certification rolled back %.2f%% of the local transactions (threshold %.1f%%).", ratio*100, limit*100),
 							Detail:  rec, DocRef: docGroupRepl})
 					}
 				}
@@ -752,7 +752,7 @@ func replRouter(ctx context.Context, p *Probe, add func(mytuner.Advice), section
 			add(queryFailed("replication.router-role-query-failed", section, "the Group Replication role of this member", err))
 		} else if role == "SECONDARY" {
 			add(mytuner.Advice{ID: "replication.router-writes-to-secondary", Level: mytuner.Warn,
-				Title:   "Router sends writes to a secondary",
+				Title:   "Router sends writes to a SECONDARY member",
 				Message: fmt.Sprintf("MySQL Router routes write queries to this SECONDARY member (%d seen).", writes),
 				Detail:  "Check the Router destination ports, for example 6446 for read-write and 6447 for read-only.", DocRef: docGroupRepl})
 		}

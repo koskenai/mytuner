@@ -177,13 +177,13 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			add(mytuner.Advice{ID: "galera.fk-checks-off", Level: mytuner.Warn,
 				Title:   "Foreign key checks off",
 				Message: fmt.Sprintf("%s is OFF. It must be ON with parallel appliers.", fkName),
-				Detail:  fmt.Sprintf("Set %s = ON when using parallel appliers.", fkName), DocRef: p.docVar(fkName)})
+				Detail:  fmt.Sprintf("Set %s = ON when the node uses parallel appliers.", fkName), DocRef: p.docVar(fkName)})
 		}
 		if p.VN("innodb_autoinc_lock_mode") != 2 {
 			add(mytuner.Advice{ID: "galera.autoinc-lock-mode", Level: mytuner.Warn,
 				Title:   "Auto-increment lock mode",
 				Message: fmt.Sprintf("innodb_autoinc_lock_mode is %s. Parallel appliers need 2.", dash(p.V("innodb_autoinc_lock_mode"))),
-				Detail:  "Set innodb_autoinc_lock_mode = 2 when using parallel appliers.", DocRef: p.docVar("innodb_autoinc_lock_mode")})
+				Detail:  "Set innodb_autoinc_lock_mode = 2 when the node uses parallel appliers.", DocRef: p.docVar("innodb_autoinc_lock_mode")})
 		}
 	}
 
@@ -222,7 +222,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	case paused > 0.05:
 		add(mytuner.Advice{ID: "galera.flow-control-throttled", Level: mytuner.Warn,
 			Title:   "Node throttled by flow control",
-			Message: fmt.Sprintf("Replication on this node was paused by flow control %.2f%% of the time (wsrep_flow_control_paused is %s).", paused*100, p.S("wsrep_flow_control_paused")),
+			Message: fmt.Sprintf("Flow control paused the replication on this node %.2f%% of the time (wsrep_flow_control_paused is %s).", paused*100, p.S("wsrep_flow_control_paused")),
 			Detail:  "Check the slower nodes of the cluster that trigger flow control.", DocRef: docGaleraStatus + "#wsrep-flow-control-paused"})
 	case paused > 0.02:
 		add(mytuner.Advice{ID: "galera.flow-control-paused", Level: mytuner.Warn,
@@ -245,7 +245,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	if v, ok := p.Var["innodb_flush_log_at_trx_commit"]; ok && num(v) != 0 {
 		add(mytuner.Advice{ID: "galera.flush-log-at-commit", Level: mytuner.Warn,
 			Title:   "Log flushed at each commit",
-			Message: fmt.Sprintf("innodb_flush_log_at_trx_commit is %s. On a Galera node the cluster provides durability, so the flush at each commit can be disabled.", v),
+			Message: fmt.Sprintf("innodb_flush_log_at_trx_commit is %s. On a Galera node, the cluster gives durability. Thus you can disable the flush at each commit.", v),
 			Detail:  "Set innodb_flush_log_at_trx_commit = 0.", DocRef: p.docVar("innodb_flush_log_at_trx_commit")})
 	} else {
 		add(mytuner.Advice{ID: "galera.flush-log-at-commit-off", Level: mytuner.OK,
@@ -269,8 +269,8 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			if sizeN != 3 && sizeN != 5 && !even {
 				add(mytuner.Advice{ID: "galera.cluster-size", Level: mytuner.Warn,
 					Title:   "Cluster size",
-					Message: fmt.Sprintf("wsrep_cluster_size is %s. A cluster of 3 or 5 nodes is preferred.", dash(size)),
-					Detail:  "Prefer a 3 or 5 node architecture.", DocRef: docGaleraStatus + "#wsrep-cluster-size"})
+					Message: fmt.Sprintf("wsrep_cluster_size is %s. The preferred cluster size is 3 or 5 nodes.", dash(size)),
+					Detail:  "If possible, use a cluster of 3 or 5 nodes.", DocRef: docGaleraStatus + "#wsrep-cluster-size"})
 			} else if !even {
 				add(mytuner.Advice{ID: "galera.cluster-size-ok", Level: mytuner.OK,
 					Title: "Cluster size", Message: fmt.Sprintf("wsrep_cluster_size is %s.", size), DocRef: docGaleraStatus + "#wsrep-cluster-size"})
@@ -318,14 +318,14 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		} else {
 			add(mytuner.Advice{ID: "galera.notify-cmd-unset", Level: mytuner.Warn,
 				Title:   "Notify command not set",
-				Message: "wsrep_notify_cmd is not set, so nothing is notified when the node or cluster state changes.",
-				Detail:  "Set wsrep_notify_cmd to be notified.", DocRef: p.docVar("wsrep_notify_cmd")})
+				Message: "wsrep_notify_cmd is not set, so the node sends no notification when the node or cluster state changes.",
+				Detail:  "Set wsrep_notify_cmd to receive these notifications.", DocRef: p.docVar("wsrep_notify_cmd")})
 		}
 		sst := strings.TrimSpace(p.V("wsrep_sst_method"))
 		if !strings.HasPrefix(sst, "xtrabackup") && !strings.HasPrefix(sst, "mariabackup") {
 			add(mytuner.Advice{ID: "galera.sst-method", Level: mytuner.Warn,
 				Title:   "SST method",
-				Message: fmt.Sprintf("wsrep_sst_method is %s, not based on xtrabackup or mariabackup.", dash(sst)),
+				Message: fmt.Sprintf("wsrep_sst_method is %s. This method does not use xtrabackup or mariabackup.", dash(sst)),
 				Detail:  "Set wsrep_sst_method to xtrabackup-v2 or mariabackup.", DocRef: p.docVar("wsrep_sst_method")})
 		} else {
 			add(mytuner.Advice{ID: "galera.sst-method-ok", Level: mytuner.OK,
@@ -341,7 +341,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		} else {
 			add(mytuner.Advice{ID: "galera.osu-method", Level: mytuner.Warn,
 				Title:   "Schema changes not replicated",
-				Message: fmt.Sprintf("%s is %s, so schema changes are not replicated automatically.", osuName, dash(osu)),
+				Message: fmt.Sprintf("%s is %s, so the cluster does not replicate schema changes automatically.", osuName, dash(osu)),
 				Detail:  fmt.Sprintf("Set %s = TOI.", osuName), DocRef: p.docVar(osuName)})
 		}
 		facts = append(facts, "Max write-set size: "+hrBytes(p.VN("wsrep_max_ws_size")))
@@ -361,7 +361,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 	if p.S("wsrep_cluster_status") == "Primary" {
 		add(mytuner.Advice{ID: "galera.cluster-primary", Level: mytuner.OK, Title: "Cluster primary",
-			Message: "The cluster status is Primary: the cluster is consistent and ready for operations."})
+			Message: "The cluster status is Primary. The cluster is consistent and ready for operations."})
 	} else {
 		add(mytuner.Advice{ID: "galera.cluster-not-primary", Level: mytuner.Bad, Title: "Cluster not primary",
 			Message: fmt.Sprintf("The cluster status is %s, not Primary. The cluster is not consistent and ready.", dash(p.S("wsrep_cluster_status"))),
@@ -375,7 +375,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	} else {
 		add(mytuner.Advice{ID: "galera.state-uuid-mismatch", Level: mytuner.Bad, Title: "Node not at cluster state",
 			Message: "The node and the cluster are not at the same state.",
-			Detail:  fmt.Sprintf("Node state UUID: %s; cluster state UUID: %s.", dash(local), dash(cluster)), DocRef: docGaleraStatus + "#wsrep-local-state-uuid"})
+			Detail:  fmt.Sprintf("Node state UUID: %s. Cluster state UUID: %s.", dash(local), dash(cluster)), DocRef: docGaleraStatus + "#wsrep-local-state-uuid"})
 	}
 	if p.S("wsrep_local_state_comment") == "Synced" {
 		add(mytuner.Advice{ID: "galera.node-synced", Level: mytuner.OK, Title: "Node synced", Message: "The node is synced with the cluster."})
@@ -393,16 +393,16 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			Message: fmt.Sprintf("The cluster has many certification conflicts: %.0f brute-force aborts and %.0f certification failures.", bfAborts, certFail),
 			Detail:  "Reduce write concurrency, add indexes to hot-spot tables or make the application transactions smaller.", DocRef: docGaleraStatus + "#wsrep-local-cert-failures"})
 	case p.SHas("wsrep_local_cert_failures") && certFail == 0:
-		add(mytuner.Advice{ID: "galera.certification-ok", Level: mytuner.OK, Title: "No certification failures", Message: "No certification failures were detected."})
+		add(mytuner.Advice{ID: "galera.certification-ok", Level: mytuner.OK, Title: "No certification failures", Message: "The node has no certification failures."})
 	case p.SHas("wsrep_local_cert_failures"):
 		add(mytuner.Advice{ID: "galera.certification-failures", Level: mytuner.Warn, Title: "Certification failures",
-			Message: fmt.Sprintf("%s certification failures were detected.", p.S("wsrep_local_cert_failures")), DocRef: docGaleraStatus + "#wsrep-local-cert-failures"})
+			Message: fmt.Sprintf("The node has %s certification failures.", p.S("wsrep_local_cert_failures")), DocRef: docGaleraStatus + "#wsrep-local-cert-failures"})
 	}
 
 	if writes := p.SN("wsrep_streaming_log_writes"); writes > 0 {
 		add(mytuner.Advice{ID: "galera.streaming-replication", Level: mytuner.Warn, Title: "Streaming replication",
 			Message: fmt.Sprintf("Galera uses streaming replication: %.0f fragment writes, %.0f reads.", writes, p.SN("wsrep_streaming_log_reads")),
-			Detail:  "Review wsrep_trx_fragment_size and make sure the storage can handle the I/O of the fragment log.", DocRef: p.docVar("wsrep_trx_fragment_size")})
+			Detail:  "Review wsrep_trx_fragment_size. Make sure that the storage can handle the I/O of the fragment log.", DocRef: p.docVar("wsrep_trx_fragment_size")})
 	}
 
 	if gs, ok := galeraOption(p, "gcache.size"); ok && gs != "" {
@@ -413,8 +413,8 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			}
 			if gb < target {
 				add(mytuner.Advice{ID: "galera.gcache-small", Level: mytuner.Warn, Title: "GCache too small",
-					Message: fmt.Sprintf("gcache.size is %s. At least %s is recommended.", gs, hrBytes(target)),
-					Detail:  "Increase gcache.size in wsrep_provider_options so rejoining nodes get an incremental state transfer instead of a full one.",
+					Message: fmt.Sprintf("gcache.size is %s. The recommended minimum is %s.", gs, hrBytes(target)),
+					Detail:  "Increase gcache.size in wsrep_provider_options. Then a node that joins again receives an incremental state transfer, not a full state transfer.",
 					DocRef:  docGalera + "#gcache-size"})
 			}
 		}
@@ -422,7 +422,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 
 	if sent := p.SN("wsrep_flow_control_sent"); sent > 0 {
 		add(mytuner.Advice{ID: "galera.flow-control-sent", Level: mytuner.Warn, Title: "Node triggers flow control",
-			Message: fmt.Sprintf("This node sent %.0f flow control pause events: it slows the cluster down.", sent),
+			Message: fmt.Sprintf("This node sent %.0f flow control pause events. These events make the cluster slower.", sent),
 			Detail:  "Check the disk write latency, the CPU load and the swap use of this node.", DocRef: docGaleraStatus + "#wsrep-flow-control-sent"})
 	}
 
@@ -448,13 +448,13 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	percona := strings.Contains(strings.ToLower(p.V("version_comment")), "percona") || strings.Contains(strings.ToLower(p.V("version")), "percona")
 	if mode, ok := p.Var["pxc_strict_mode"]; percona && ok && mode != "ENFORCING" && mode != "MASTER" {
 		add(mytuner.Advice{ID: "galera.pxc-strict-mode", Level: mytuner.Warn, Title: "PXC strict mode",
-			Message: fmt.Sprintf("pxc_strict_mode is %s. ENFORCING is recommended.", mode),
+			Message: fmt.Sprintf("pxc_strict_mode is %s. The recommended value is ENFORCING.", mode),
 			Detail:  "Set pxc_strict_mode = ENFORCING to prevent unsafe operations on Percona XtraDB Cluster.",
 			DocRef:  "https://docs.percona.com/percona-xtradb-cluster/8.0/strict-mode.html"})
 	}
 
 	if sq, rq := p.SN("wsrep_local_send_queue_avg"), p.SN("wsrep_local_recv_queue_avg"); sq > 0.05 || rq > 0.05 {
-		add(mytuner.Advice{ID: "galera.queues-elevated", Level: mytuner.Warn, Title: "Galera queues elevated",
+		add(mytuner.Advice{ID: "galera.queues-elevated", Level: mytuner.Warn, Title: "Long Galera queues",
 			Message: fmt.Sprintf("The Galera queues are long: send average %.3f, receive average %.3f.", sq, rq),
 			Detail:  "Check the network bandwidth and the storage latency of the slower nodes.", DocRef: docGaleraStatus + "#wsrep-local-recv-queue-avg"})
 	}
@@ -476,6 +476,6 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	// The facts the Perl prints as it goes come first, in one advice.
 	summary := mytuner.Advice{ID: "galera.summary", Level: mytuner.Info, Section: section, Title: "Galera status",
 		Message: fmt.Sprintf("Galera is enabled. The cluster status is %s.", dash(p.S("wsrep_cluster_status"))),
-		Detail:  strings.Join(facts, "; ") + "."}
+		Detail:  strings.Join(facts, ". ") + "."}
 	return append([]mytuner.Advice{summary}, out...)
 }

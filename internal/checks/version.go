@@ -56,7 +56,7 @@ func (VersionCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	default:
 		out = append(out, mytuner.Advice{ID: "version.end-of-life", Level: mytuner.Bad, Section: section,
 			Title:   "Release out of support",
-			Message: fmt.Sprintf("%s %s no longer gets security fixes.", p.Ver.Product(), ver),
+			Message: fmt.Sprintf("%s %s no longer receives security fixes.", p.Ver.Product(), ver),
 			Detail:  "Upgrade to a supported release as soon as possible.", DocRef: doc})
 	}
 

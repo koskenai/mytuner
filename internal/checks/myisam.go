@@ -82,18 +82,18 @@ func (MyISAMCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	if !p.MariaDB() && p.GE(8, 0, 0) {
 		add(mytuner.Advice{ID: "myisam.metrics-disabled-mysql8", Level: mytuner.Info, Title: "MyISAM metrics skipped",
-			Message: "MyISAM key buffer advice is not given since MySQL 8.0."})
+			Message: "mytuner gives no MyISAM key buffer advice from MySQL 8.0."})
 		return out
 	}
 	if !p.CHas("total_myisam_indexes") {
 		add(mytuner.Advice{ID: "myisam.index-size-unknown", Level: mytuner.Warn, Title: "MyISAM index size unknown",
-			Message: "The total MyISAM index size cannot be calculated on MySQL server < 5.0.0."})
+			Message: "mytuner cannot calculate the total MyISAM index size on a MySQL server before 5.0.0."})
 		return out
 	}
 	used := fmt.Sprintf("The key buffer is %.1f%% used (%s of %s).", p.C("pct_key_buffer_used"), hrBytes(kbUsed), hrBytes(kbs))
 	if p.C("pct_key_buffer_used") == 0 {
 		add(mytuner.Advice{ID: "myisam.key-buffer-idle", Level: mytuner.Info, Title: "Key buffer idle",
-			Message: used + " No SQL statement has used MyISAM indexes."})
+			Message: used + " No SQL statement used a MyISAM index."})
 		return out
 	}
 	if p.C("pct_key_buffer_used") < 90 {
@@ -125,7 +125,7 @@ func (MyISAMCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			// A key block goes to disk at the end of each statement unless delay_key_write is ON,
 			// so a low rate is normal for MyISAM writes. It is information, not a fault.
 			add(mytuner.Advice{ID: "myisam.write-hit-rate-low", Level: mytuner.Info, Title: "Low key write hit rate", Message: wr,
-				Detail: "MyISAM writes changed key blocks at the end of each statement unless delay_key_write is ON. A low rate is expected then; move write-heavy tables to InnoDB.", DocRef: p.docVar("delay_key_write")})
+				Detail: "MyISAM writes changed key blocks at the end of each statement unless delay_key_write is ON. A low rate is normal then. Move write-heavy tables to InnoDB.", DocRef: p.docVar("delay_key_write")})
 		} else {
 			add(mytuner.Advice{ID: "myisam.write-hit-rate-ok", Level: mytuner.OK, Title: "Key write hit rate", Message: wr})
 		}

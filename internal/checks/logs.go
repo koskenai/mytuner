@@ -49,7 +49,7 @@ func (LogsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 	if !p.Local && !hasPFS {
 		add(mytuner.Advice{ID: "logs.not-read", Level: mytuner.Info, Title: "Error log not read",
-			Message: "The server is not on this host and has no performance_schema.error_log table, so the error log was not read.",
+			Message: "The server is not on this host and has no performance_schema.error_log table, so mytuner did not read the error log.",
 			Detail:  "Run mytuner on the database host with -os-inspect to read the error log file."})
 		return out
 	}
@@ -93,7 +93,7 @@ func (LogsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			return append(out, queryFailed("logs.pfs-error-log-query-failed", s, "performance_schema.error_log", err))
 		}
 		add(mytuner.Advice{ID: "logs.pfs-error-log", Level: mytuner.OK, Title: "Error log table",
-			Message: fmt.Sprintf("performance_schema.error_log holds %s entries; the last %d were read.", dash(cnt), min(len(r), logsMaxLines))})
+			Message: fmt.Sprintf("performance_schema.error_log holds %s entries. mytuner read the last %d.", dash(cnt), min(len(r), logsMaxLines))})
 		lines = r
 	case logPath == "stderr":
 		add(mytuner.Advice{ID: "logs.stderr", Level: mytuner.Warn, Title: "Error log on stderr",
@@ -177,7 +177,7 @@ func logsReadFile(p *Probe, path string) (lines []string, out []mytuner.Advice, 
 	if !syslog {
 		if size == 0 {
 			add(mytuner.Advice{ID: "logs.file-empty", Level: mytuner.Info, Title: "Error log empty",
-				Message: fmt.Sprintf("The error log %s is empty. It was probably just rotated.", path)})
+				Message: fmt.Sprintf("The error log %s is empty. A log rotation probably emptied it.", path)})
 			return nil, out, false
 		}
 		if size < 32*1024*1024 {
@@ -185,7 +185,7 @@ func logsReadFile(p *Probe, path string) (lines []string, out []mytuner.Advice, 
 		} else {
 			add(mytuner.Advice{ID: "logs.file-over-32mb", Level: mytuner.Warn, Title: "Large error log",
 				Message: fmt.Sprintf("The error log %s is %s, bigger than 32 MB.", path, hrBytesRnd(float64(size))),
-				Detail:  "Find out why it grows, or rotate it with a tool such as logrotate."})
+				Detail:  "Find the cause of the growth, or rotate the log with a tool such as logrotate."})
 		}
 	} else {
 		tail = logsSyslogTail
@@ -322,7 +322,7 @@ func logsScan(p *Probe, src string, lines []string) []mytuner.Advice {
 	if oom > 0 {
 		add(mytuner.Advice{ID: "logs.out-of-memory", Level: mytuner.Bad, Title: "Out of memory in the error log",
 			Message: fmt.Sprintf("The error log contains %d out-of-memory (OOM) line(s).", oom),
-			Detail:  "Check the memory the server is allowed to use and consider reducing innodb_buffer_pool_size to avoid OOM kills."})
+			Detail:  "Check the memory limit of the server. Consider a smaller innodb_buffer_pool_size to prevent OOM kills."})
 	}
 	if sem > 0 {
 		add(mytuner.Advice{ID: "logs.semaphore-waits", Level: mytuner.Warn, Title: "Long semaphore waits",
@@ -362,19 +362,19 @@ func logsScan(p *Probe, src string, lines []string) []mytuner.Advice {
 				lk = fmt.Sprintf("high (Innodb_row_lock_waits=%s)", dash(p.S("Innodb_row_lock_waits")))
 			}
 			add(mytuner.Advice{ID: "logs.pressure-correlation", Level: mytuner.Info, Title: "Log faults under pressure",
-				Message: "The semaphore or OOM lines in the error log come with pressure on the system.",
+				Message: "The semaphore or OOM lines in the error log occur together with pressure on the system.",
 				Detail:  fmt.Sprintf("System load: %s (%s). Lock contention: %s.", lo, dash(strings.Join(load, " ")), lk)})
 		}
 	}
 
 	st := mytuner.Advice{ID: "logs.starts", Level: mytuner.Info, Title: "Server starts",
-		Message: fmt.Sprintf("%d start(s) found in %s.", len(starts), src)}
+		Message: fmt.Sprintf("%[2]s shows %[1]d start(s).", len(starts), src)}
 	if len(starts) > 0 {
 		st.Detail = "Newest first: " + logsLast(starts)
 	}
 	add(st)
 	sd := mytuner.Advice{ID: "logs.shutdowns", Level: mytuner.Info, Title: "Server shutdowns",
-		Message: fmt.Sprintf("%d shutdown(s) found in %s.", len(shutdowns), src)}
+		Message: fmt.Sprintf("%[2]s shows %[1]d shutdown(s).", len(shutdowns), src)}
 	if len(shutdowns) > 0 {
 		sd.Detail = "Newest first: " + logsLast(shutdowns)
 	}

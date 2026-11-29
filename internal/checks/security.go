@@ -159,11 +159,11 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 		anon = securitySorted(anon)
 		drops := make([]string, 0, len(anon))
 		for _, a := range anon {
-			drops = append(drops, "DROP USER "+a+";")
+			drops = append(drops, "DROP USER "+a)
 		}
 		p.secrec("security.anonymous-accounts", 1)
 		add(mytuner.Advice{ID: "security.anonymous-accounts", Level: mytuner.Bad, Title: "Anonymous accounts",
-			Message: fmt.Sprintf("There are %d anonymous accounts: %s. Anyone can log in with them.", len(anon), securityList(anon)),
+			Message: fmt.Sprintf("There are %d anonymous accounts: %s. Anyone can connect with them.", len(anon), securityList(anon)),
 			Detail:  "Remove the anonymous accounts: " + securityList(drops)})
 	default:
 		add(mytuner.Advice{ID: "security.no-anonymous-accounts", Level: mytuner.OK, Title: "No anonymous accounts",
@@ -202,7 +202,7 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 		p.secrec("security.empty-password", len(empty)) // one item per account
 		add(mytuner.Advice{ID: "security.empty-password", Level: mytuner.Bad, Title: "Accounts without a password",
 			Message: fmt.Sprintf("%d account(s) have no password: %s.", len(empty), securityList(empty)),
-			Detail:  fmt.Sprintf("Set a secure password for each, for example ALTER USER %s IDENTIFIED BY 'secure_password';", empty[0])})
+			Detail:  fmt.Sprintf("Set a secure password for each account, for example ALTER USER %s IDENTIFIED BY 'secure_password'.", empty[0])})
 	default:
 		add(mytuner.Advice{ID: "security.all-accounts-have-password", Level: mytuner.OK, Title: "Every account has a password",
 			Message: "All database accounts have a password."})
@@ -229,7 +229,7 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 			same = securitySorted(same)
 			add(mytuner.Advice{ID: "security.password-equals-user", Level: mytuner.Bad, Title: "Password is the user name",
 				Message: fmt.Sprintf("%d account(s) use the user name as password: %s.", len(same), securityList(same)),
-				Detail:  fmt.Sprintf("Set a secure password for each, for example SET PASSWORD FOR %s = PASSWORD('secure_password');", same[0])})
+				Detail:  fmt.Sprintf("Set a secure password for each account, for example SET PASSWORD FOR %s = PASSWORD('secure_password').", same[0])})
 		}
 	}
 
@@ -254,7 +254,7 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 			}
 			add(mytuner.Advice{ID: "security.wildcard-host", Level: mytuner.Warn, Title: "Accounts open to any host",
 				Message: fmt.Sprintf("%d account(s) have no host restriction: %s.", len(wild), securityList(wild)),
-				Detail: fmt.Sprintf("Restrict the host of %s@'%%' to a limited IP range or localhost: RENAME USER %s@'%%' TO %s@LimitedIPRangeOrLocalhost;",
+				Detail: fmt.Sprintf("Restrict the host of %s@'%%' to a limited IP range or localhost. Example: RENAME USER %s@'%%' TO %s@LimitedIPRangeOrLocalhost.",
 					luser, luser, luser)})
 		}
 	}
@@ -335,8 +335,8 @@ func securityDictionary(ctx context.Context, p *Probe, passCol string) []mytuner
 	}
 	if len(weak) == 0 && num(testable) == 0 {
 		return []mytuner.Advice{{ID: "security.weak-password-not-tested", Level: mytuner.Info, Section: s, Title: "Basic password list not tested",
-			Message: "No account has a mysql_native_password hash, so no password was compared with the basic password list.",
-			Detail:  "Accounts with salted plugins such as caching_sha2_password or ed25519 cannot be tested without logging in, and are not tested."}}
+			Message: "No account has a mysql_native_password hash, so mytuner compared no password with the basic password list.",
+			Detail:  "mytuner cannot test an account with a salted plugin, such as caching_sha2_password or ed25519, without a login. It does not test these accounts."}}
 	}
 	if len(weak) > 0 {
 		weak = securitySorted(weak)
@@ -346,7 +346,7 @@ func securityDictionary(ctx context.Context, p *Probe, passCol string) []mytuner
 	}
 	return []mytuner.Advice{{ID: "security.no-weak-password", Level: mytuner.OK, Section: s, Title: "No password from the basic list",
 		Message: fmt.Sprintf("No mysql_native_password account (%.0f tested) uses one of the %d passwords of the basic list.", num(testable), n),
-		Detail:  "Accounts with salted plugins such as caching_sha2_password or ed25519 cannot be tested without logging in, and are not tested."}}
+		Detail:  "mytuner cannot test an account with a salted plugin, such as caching_sha2_password or ed25519, without a login. It does not test these accounts."}}
 }
 
 // securityAuthPlugins is check_auth_plugins.

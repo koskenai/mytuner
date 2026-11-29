@@ -70,14 +70,14 @@ func (PFSStagesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if e, ok := stages["stage/sql/Creating tmp table"]; ok && e.count > 1000 && e.ms > 5000 {
 		out = append(out, mytuner.Advice{ID: "pfs_stages.tmp-table-latency", Level: mytuner.Warn, Section: pfsStagesSection,
 			Title:   "Slow temporary table creation",
-			Message: fmt.Sprintf("High temporary table creation stage latency: %.0f executions took %.2f ms.", e.count, e.ms),
+			Message: fmt.Sprintf("The temporary table creation stage is slow: %.0f executions took %.2f ms.", e.count, e.ms),
 			Detail:  "Review the queries that create temporary tables, or raise tmp_table_size and max_heap_table_size.",
 			DocRef:  p.docVar("tmp_table_size")})
 	}
 	if e, ok := stages["stage/sql/Sorting result"]; ok && e.count > 5000 && e.ms > 10000 {
 		out = append(out, mytuner.Advice{ID: "pfs_stages.sort-latency", Level: mytuner.Warn, Section: pfsStagesSection,
 			Title:   "Slow sorting",
-			Message: fmt.Sprintf("High sorting stage latency: %.0f sort operations took %.2f ms.", e.count, e.ms),
+			Message: fmt.Sprintf("The sorting stage is slow: %.0f sort operations took %.2f ms.", e.count, e.ms),
 			Detail:  "Avoid filesorts with composite indexes that match the ORDER BY, or adjust sort_buffer_size.",
 			DocRef:  p.docVar("sort_buffer_size")})
 	}
@@ -110,14 +110,14 @@ func (PFSStagesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if len(mutex) > 0 {
 		out = append(out, mytuner.Advice{ID: "pfs_stages.innodb-mutex-contention", Level: mytuner.Warn, Section: pfsStagesSection,
 			Title:   "InnoDB mutex contention",
-			Message: fmt.Sprintf("InnoDB mutex contention on %d event(s); the worst waited %.2f ms in total.", len(mutex), mutexMax),
+			Message: fmt.Sprintf("InnoDB has mutex contention on %d event(s). The worst event waited %.2f ms in total.", len(mutex), mutexMax),
 			Detail:  pfsDetail("Consider raising innodb_buffer_pool_instances or tuning thread concurrency (innodb_thread_concurrency).", mutex),
 			DocRef:  p.docVar("innodb_buffer_pool_instances")})
 	}
 	if len(dataIO) > 0 {
 		out = append(out, mytuner.Advice{ID: "pfs_stages.innodb-data-file-io-wait", Level: mytuner.Warn, Section: pfsStagesSection,
 			Title:   "Slow InnoDB data file IO",
-			Message: fmt.Sprintf("High InnoDB data file IO wait latency on %d event(s); the worst waited %.2f ms in total.", len(dataIO), ioMax),
+			Message: fmt.Sprintf("The InnoDB data file IO wait latency is high on %d event(s). The worst event waited %.2f ms in total.", len(dataIO), ioMax),
 			Detail:  pfsDetail("Check the IOPS capacity of the disk, or tune innodb_io_capacity and innodb_io_capacity_max.", dataIO),
 			DocRef:  p.docVar("innodb_io_capacity")})
 	}

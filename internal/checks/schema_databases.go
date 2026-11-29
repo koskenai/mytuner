@@ -26,7 +26,7 @@ func (DatabasesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if !p.GE(5, 5, 0) {
 		return []mytuner.Advice{{ID: "databases.version-too-old", Level: mytuner.Info, Section: section,
 			Title:   "Database metrics not available",
-			Message: "This server version has no database metrics in information_schema. The check is skipped."}}
+			Message: "This server version has no database metrics in information_schema. The check does not run."}}
 	}
 	const skip = "('mysql', 'performance_schema', 'information_schema', 'sys')"
 
@@ -159,7 +159,7 @@ func (DatabasesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		out = append(out, mytuner.Advice{ID: "databases.index-larger-than-data", Level: mytuner.Warn, Section: section,
 			Title:   "Indexes larger than data",
 			Message: fmt.Sprintf("In %d databases the indexes use more space than the data.", len(idxBig)),
-			Detail:  schemaDetail("Look for redundant or unused indexes in these databases.", idxBig)})
+			Detail:  schemaDetail("Find the redundant or unused indexes in these databases.", idxBig)})
 	}
 	if withTables == 0 {
 		return out

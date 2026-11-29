@@ -122,7 +122,7 @@ func (TableStructuresCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice 
 		out = append(out, mytuner.Advice{ID: "table_structures.large-table-no-secondary-index", Level: mytuner.Warn, Section: section,
 			Title:   "Large tables without secondary indexes",
 			Message: fmt.Sprintf("%d tables are larger than 1 GB and have no secondary index.", len(large)),
-			Detail:  schemaDetail("Add secondary indexes to these tables to speed up their queries.", l)})
+			Detail:  schemaDetail("Add secondary indexes to these tables to make their queries faster.", l)})
 	}
 
 	// Tables that are not InnoDB.
@@ -137,7 +137,7 @@ func (TableStructuresCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice 
 		for _, r := range nonInno {
 			s := fmt.Sprintf("%s.%s: %s", r[0], r[1], r[2])
 			if strings.EqualFold(r[2], "MEMORY") {
-				s += " (MEMORY tables lose their rows on restart; use InnoDB in production)"
+				s += " (MEMORY tables lose their rows when the server restarts. Use InnoDB in production.)"
 				mem++
 			}
 			l = append(l, s)

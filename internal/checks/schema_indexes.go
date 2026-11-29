@@ -23,7 +23,7 @@ func (IndexesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if !p.GE(5, 5, 0) {
 		return []mytuner.Advice{{ID: "indexes.version-too-old", Level: mytuner.Info, Section: section,
 			Title:   "Index metrics not available",
-			Message: "This server version has no index metrics in information_schema. The check is skipped."}}
+			Message: "This server version has no index metrics in information_schema. The check does not run."}}
 	}
 	var out []mytuner.Advice
 	const skip = "('mysql', 'information_schema', 'performance_schema')"
@@ -66,7 +66,7 @@ LIMIT 10`, 8)
 			out = append(out, mytuner.Advice{ID: "indexes.low-selectivity", Level: mytuner.Warn, Section: section,
 				Title:   "Indexes with low selectivity",
 				Message: fmt.Sprintf("%d indexes have a selectivity below 25%%.", len(low)),
-				Detail:  schemaDetail("An index with few distinct values rarely helps a query. Check whether each one is needed.", low),
+				Detail:  schemaDetail("An index with few distinct values rarely helps a query. Check if each index is necessary.", low),
 				DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/mysql-indexes.html"})
 		}
 	}

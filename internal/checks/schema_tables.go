@@ -23,7 +23,7 @@ func (TablesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if !p.GE(5, 5, 0) {
 		return []mytuner.Advice{{ID: "tables.version-too-old", Level: mytuner.Info, Section: section,
 			Title:   "Table metrics not available",
-			Message: "This server version has no table column metrics in information_schema. The check is skipped."}}
+			Message: "This server version has no table column metrics in information_schema. The check does not run."}}
 	}
 	// perl: the Perl runs one index query and one column query per table. One query with
 	// correlated counts returns the same numbers and honors -schema-limit.

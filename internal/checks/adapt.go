@@ -7,7 +7,7 @@ import (
 	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
-const hintManaged = " This is a hosted service: change settings in the provider's parameter group or server parameters, not with SET PERSIST or my.cnf."
+const hintManaged = " This is a hosted service. Change the settings in the parameter group or the server parameters of the provider. Do not use SET PERSIST or my.cnf."
 
 var settingWord = regexp.MustCompile(`[a-z][a-z0-9_]{3,}`)
 

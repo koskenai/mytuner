@@ -35,7 +35,7 @@ func (AriaCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 	if !p.CHas("total_aria_indexes") {
 		return []mytuner.Advice{{ID: "aria.index-size-unknown", Level: mytuner.Todo, Section: section, Title: "Aria index size unknown",
-			Message: "The total Aria index size could not be calculated on this server."}}
+			Message: "mytuner could not calculate the total Aria index size on this server."}}
 	}
 	var out []mytuner.Advice
 	pc, idx, hit := p.VN("aria_pagecache_buffer_size"), p.C("total_aria_indexes"), p.C("pct_aria_keys_from_mem")
@@ -70,5 +70,5 @@ func (XtraDBCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		return nil // the engine is not there: nothing to report
 	}
 	return []mytuner.Advice{{ID: "xtradb.enabled", Level: mytuner.Info, Section: "XtraDB", Title: "XtraDB on",
-		Message: "XtraDB is enabled. Note that MariaDB 10.2 and later use InnoDB, not XtraDB."}}
+		Message: "XtraDB is enabled. MariaDB 10.2 and later use InnoDB, not XtraDB."}}
 }

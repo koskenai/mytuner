@@ -151,37 +151,37 @@ func schemaMigrationRisks(p *Probe, section string) []mytuner.Advice {
 	add := func(v, note string) { risks = append(risks, v+": "+note) }
 	if !p.MariaDB() {
 		if p.VHas("default_authentication_plugin") {
-			add("default_authentication_plugin", "Removed in MySQL 9.0. Use caching_sha2_password or mysql_native_password (if enabled) instead.")
+			add("default_authentication_plugin", "MySQL 9.0 removed it. Use caching_sha2_password, or mysql_native_password if it is enabled.")
 		}
 		if p.VHas("binlog_transaction_dependency_tracking") {
-			add("binlog_transaction_dependency_tracking", "Removed in MySQL 8.4.")
+			add("binlog_transaction_dependency_tracking", "MySQL 8.4 removed it.")
 		}
 		if p.VHas("avoid_temporal_upgrade") {
-			add("avoid_temporal_upgrade", "Removed in MySQL 8.4. An upgrade from a very old version (5.5) may need a manual temporal upgrade.")
+			add("avoid_temporal_upgrade", "MySQL 8.4 removed it. An upgrade from a very old version (5.5) may need a manual temporal upgrade.")
 		}
 		if p.VHas("expire_logs_days") {
-			add("expire_logs_days", "Removed in MySQL 8.4. Use binlog_expire_logs_seconds instead.")
+			add("expire_logs_days", "MySQL 8.4 removed it. Use binlog_expire_logs_seconds instead.")
 		}
 		if p.V("character_set_server") == "utf8" {
-			add("character_set_server", "utf8 (an alias for utf8mb3) is deprecated and will be removed. Use utf8mb4 instead.")
+			add("character_set_server", "utf8 (an alias for utf8mb3) is deprecated. A future release will remove it. Use utf8mb4 instead.")
 		}
 	} else {
 		if p.VHas("innodb_defragment") {
-			add("innodb_defragment", "Removed in MariaDB 11.x. Defragmentation is no longer supported this way.")
+			add("innodb_defragment", "MariaDB 11.x removed it. MariaDB no longer supports defragmentation this way.")
 		}
 		if p.VHas("innodb_change_buffering") {
-			add("innodb_change_buffering", "Removed in MariaDB 11.x. The change buffer is no longer used.")
+			add("innodb_change_buffering", "MariaDB 11.x removed it. MariaDB no longer uses the change buffer.")
 		}
 		if p.VHas("max_tmp_tables") {
-			add("max_tmp_tables", "Removed in MariaDB 11.3 and later.")
+			add("max_tmp_tables", "MariaDB 11.3 and later removed it.")
 		}
 	}
 	if strings.Contains(p.V("sql_mode"), "NO_AUTO_CREATE_USER") {
-		add("sql_mode", "NO_AUTO_CREATE_USER is removed in modern versions. Make sure no script relies on it.")
+		add("sql_mode", "Modern versions removed NO_AUTO_CREATE_USER. Make sure that no script uses it.")
 	}
 	if len(risks) == 0 {
 		return []mytuner.Advice{{ID: "modeling.no-migration-risks", Level: mytuner.OK, Section: section,
-			Title: "Upgrade to the next LTS", Message: "No major migration risks found for the current LTS releases."}}
+			Title: "Upgrade to the next LTS", Message: "mytuner found no major migration risk for the current LTS releases."}}
 	}
 	return []mytuner.Advice{{ID: "modeling.migration-risks", Level: mytuner.Warn, Section: section,
 		Title:   "Migration risks",

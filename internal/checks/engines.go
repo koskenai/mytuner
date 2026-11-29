@@ -135,16 +135,16 @@ func (EnginesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			free := num(row[3]) / 1024 / 1024
 			total += free
 			name := my.QuoteIdent(row[0]) + "." + my.QuoteIdent(row[1])
-			sql := "OPTIMIZE TABLE " + name + ";"
+			sql := "OPTIMIZE TABLE " + name
 			if row[2] == "InnoDB" {
-				sql = "ALTER TABLE " + name + " FORCE;"
+				sql = "ALTER TABLE " + name + " FORCE"
 			}
-			lines = append(lines, fmt.Sprintf("%s -- can free %.1f MiB", sql, free))
+			lines = append(lines, fmt.Sprintf("%s (frees %.1f MiB)", sql, free))
 		}
 		out = append(out, mytuner.Advice{ID: "engines.fragmented-tables", Level: mytuner.Warn, Section: section,
 			Title:   "Fragmented tables",
-			Message: fmt.Sprintf("%s fragmented. Defragmenting them can free %.1f MiB.", statsPlural(float64(len(fr.Rows)), "table")+" are", total),
-			Detail:  "Run ALTER TABLE ... FORCE or OPTIMIZE TABLE to defragment tables for better performance:\n" + statsDetailList(lines)})
+			Message: fmt.Sprintf("%s fragmented. A defragmentation can free %.1f MiB.", statsPlural(float64(len(fr.Rows)), "table")+" are", total),
+			Detail:  "Run ALTER TABLE ... FORCE or OPTIMIZE TABLE to defragment the tables for better performance:\n" + statsDetailList(lines)})
 	} else {
 		out = append(out, mytuner.Advice{ID: "engines.no-fragmented-tables", Level: mytuner.OK, Section: section,
 			Title: "No fragmented tables", Message: "No table has more than 10% free space."})
@@ -178,7 +178,7 @@ func (EnginesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			if len(lines) > 0 {
 				out = append(out, mytuner.Advice{ID: "engines.autoincrement-near-max", Level: mytuner.Warn, Section: section,
 					Title:   "Auto-increment near its limit",
-					Message: fmt.Sprintf("%s an auto-increment value at 75%% or more of the column type maximum.", statsPlural(float64(len(lines)), "table")+" have"),
+					Message: fmt.Sprintf("%s an auto-increment value at 75%% or more of the maximum of the column type.", statsPlural(float64(len(lines)), "table")+" have"),
 					Detail:  statsDetailList(lines) + "\nMove these columns to a larger integer type (for example BIGINT UNSIGNED) before inserts fail."})
 			}
 		}

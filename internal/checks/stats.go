@@ -112,7 +112,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		buf = append(buf, "Binlog cache: "+hrBytes(p.VN("binlog_cache_size")))
 	}
 	add(mytuner.Advice{ID: "stats.buffers", Level: mytuner.Info, Title: "Buffer sizes",
-		Message: fmt.Sprintf("Global buffers take %s; each connection can take %s.", hrBytes(p.C("server_buffers")), hrBytes(p.C("per_thread_buffers"))),
+		Message: fmt.Sprintf("Global buffers take %s. Each connection can take %s.", hrBytes(p.C("server_buffers")), hrBytes(p.C("per_thread_buffers"))),
 		Detail:  strings.Join(buf, "\n")})
 
 	// Memory against RAM.
@@ -122,13 +122,13 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		return mytuner.Warn
 	}
-	usedMsg := fmt.Sprintf("The most memory the server has needed so far is %s (%.2f%% of RAM).", hrBytes(p.C("max_used_memory")), p.C("pct_max_used_memory"))
+	usedMsg := fmt.Sprintf("The maximum memory use of the server until now is %s (%.2f%% of RAM).", hrBytes(p.C("max_used_memory")), p.C("pct_max_used_memory"))
 	m := strings.ToLower(p.V("version_compile_machine"))
 	is32 := m != "" && !strings.Contains(m, "64") && m != "s390x"
 	switch {
 	case is32 && p.C("max_used_memory") > 2*1024*1024*1024:
 		add(mytuner.Advice{ID: "stats.memory-32bit-over-2g", Level: mytuner.Bad, Title: "Over 2 GB on a 32-bit server",
-			Message: usedMsg, Detail: "Allocating more than 2 GB of RAM on a 32-bit system can make it unstable. Move to a 64-bit build of the server."})
+			Message: usedMsg, Detail: "An allocation of more than 2 GB of RAM can make a 32-bit system unstable. Move to a 64-bit build of the server."})
 	case !p.MemoryKnown:
 		add(mytuner.Advice{ID: "stats.memory-unknown", Level: mytuner.Info, Title: "Host memory unknown",
 			Message: fmt.Sprintf("The server can use up to %s, but the RAM of its host is unknown.", hrBytes(p.C("max_peak_memory"))),
@@ -142,7 +142,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		possible := fmt.Sprintf("The most memory the server can use is %s (%.2f%% of RAM).", hrBytes(p.C("max_peak_memory")), p.C("pct_max_physical_memory"))
 		if p.C("pct_max_physical_memory") > 85 {
 			add(mytuner.Advice{ID: "stats.memory-possible-high", Level: memLevel(p.C("pct_max_physical_memory")), Title: "High possible memory use",
-				Message: possible, Detail: "Reduce the overall memory footprint of the server for system stability: lower max_connections or the per-thread buffers."})
+				Message: possible, Detail: "Reduce the memory use of the server for system stability. Lower max_connections or the per-thread buffers."})
 		} else {
 			add(mytuner.Advice{ID: "stats.memory-possible-ok", Level: mytuner.OK, Title: "Possible memory use", Message: possible})
 		}
@@ -186,7 +186,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	} else {
 		add(mytuner.Advice{ID: "stats.connections-ok", Level: mytuner.OK, Title: "Connection usage", Message: conn})
 	}
-	aborted := fmt.Sprintf("%.2f%% of connection attempts were aborted (%s of %s).", p.C("pct_connections_aborted"), dash(p.S("Aborted_connects")), dash(p.S("Connections")))
+	aborted := fmt.Sprintf("The server aborted %.2f%% of the connection attempts (%s of %s).", p.C("pct_connections_aborted"), dash(p.S("Aborted_connects")), dash(p.S("Connections")))
 	if p.C("pct_connections_aborted") > 3 {
 		add(mytuner.Advice{ID: "stats.aborted-connections-high", Level: mytuner.Warn, Title: "Many aborted connections", Message: aborted,
 			Detail: "Reduce or eliminate unclosed connections and network issues."})
@@ -208,12 +208,12 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		if snr != "OFF" && snr != "" && snr != "0" {
 			add(mytuner.Advice{ID: "stats.cpanel-skip-name-resolve", Level: mytuner.Warn, Title: "skip_name_resolve on cPanel",
 				Message: fmt.Sprintf("This is a cPanel/Flex host and skip_name_resolve is %s.", snr),
-				Detail:  "cPanel recommends keeping skip-name-resolve disabled (OFF): https://support.cpanel.net/hc/en-us/articles/21664293830423"})
+				Detail:  "cPanel recommends that skip-name-resolve stays disabled (OFF). See https://support.cpanel.net/hc/en-us/articles/21664293830423."})
 		}
 	case snr != "ON" && snr != "1":
 		add(mytuner.Advice{ID: "stats.name-resolution-active", Level: mytuner.Warn, Title: "Name resolution on",
-			Message: "The server makes a reverse name lookup for each new connection, which can reduce performance.",
-			Detail:  "Configure your accounts with IP addresses or subnets only, then set skip_name_resolve=ON.", DocRef: p.docVar("skip_name_resolve")})
+			Message: "The server makes a reverse name lookup for each new connection. This can decrease performance.",
+			Detail:  "Configure your accounts with IP addresses or subnets only. Then set skip_name_resolve=ON.", DocRef: p.docVar("skip_name_resolve")})
 	}
 
 	// Query cache.
@@ -224,10 +224,10 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		add(mytuner.Advice{ID: "stats.query-cache-removed", Level: mytuner.Info, Title: "No query cache", Message: "MySQL 8.0 removed the query cache."})
 	case p.VN("query_cache_size") < 1 || p.V("query_cache_type") == "OFF":
 		add(mytuner.Advice{ID: "stats.query-cache-disabled", Level: mytuner.OK, Title: "Query cache off",
-			Message: "The query cache is disabled, which avoids mutex contention on multiprocessor machines.", DocRef: p.docVar("query_cache_type")})
+			Message: "The query cache is disabled. This prevents mutex contention on multiprocessor machines.", DocRef: p.docVar("query_cache_type")})
 	case p.SN("Com_select") == 0:
 		add(mytuner.Advice{ID: "stats.query-cache-no-selects", Level: mytuner.Warn, Title: "Query cache not measurable",
-			Message: "The query cache cannot be analyzed: no SELECT statement has run."})
+			Message: "mytuner cannot analyze the query cache because no SELECT statement ran."})
 	default:
 		// MDEV-4981: in MariaDB, Com_select includes the query cache hits.
 		total := p.SN("Com_select")
@@ -237,14 +237,14 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		eff := fmt.Sprintf("Query cache efficiency is %.1f%% (%s cached of %s selects).", p.C("query_cache_efficiency"), hrNum(p.SN("Qcache_hits")), hrNum(total))
 		if p.C("query_cache_efficiency") < 20 {
 			add(mytuner.Advice{ID: "stats.query-cache-low-efficiency", Level: mytuner.Warn, Title: "Query cache inefficient", Message: eff,
-				Detail: "Set query_cache_size=0 and query_cache_type=0: the query cache adds mutex contention.", DocRef: p.docVar("query_cache_type")})
+				Detail: "Set query_cache_size=0 and query_cache_type=0. The query cache adds mutex contention.", DocRef: p.docVar("query_cache_type")})
 		} else {
 			add(mytuner.Advice{ID: "stats.query-cache-efficiency-ok", Level: mytuner.OK, Title: "Query cache efficiency", Message: eff})
 			prunes := fmt.Sprintf("The query cache prunes %.0f entries per day.", p.C("query_cache_prunes_per_day"))
 			if p.C("query_cache_prunes_per_day") > 98 {
 				d := fmt.Sprintf("Raise query_cache_size above %s.", hrBytesRnd(p.VN("query_cache_size")))
 				if p.VN("query_cache_size") >= 128*1024*1024 {
-					d += " Increasing the query cache size over 128M may reduce performance."
+					d += " A query cache size over 128M may decrease performance."
 				}
 				add(mytuner.Advice{ID: "stats.query-cache-prunes-high", Level: mytuner.Warn, Title: "Query cache prunes", Message: prunes, Detail: d, DocRef: p.docVar("query_cache_size")})
 			} else {
@@ -257,7 +257,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	sorts := fmt.Sprintf("%.0f%% of sorts needed a temporary table (%s merge passes of %s sorts).", p.C("pct_temp_sort_table"), hrNum(p.SN("Sort_merge_passes")), hrNum(p.C("total_sorts")))
 	switch {
 	case p.C("total_sorts") == 0:
-		add(mytuner.Advice{ID: "stats.no-sorts", Level: mytuner.OK, Title: "Sorts", Message: "No sort has needed a temporary table."})
+		add(mytuner.Advice{ID: "stats.no-sorts", Level: mytuner.OK, Title: "Sorts", Message: "No sort needed a temporary table."})
 	case p.C("pct_temp_sort_table") > 10:
 		add(mytuner.Advice{ID: "stats.sort-temp-tables-high", Level: mytuner.Warn, Title: "Sorts on temporary tables", Message: sorts,
 			Detail: fmt.Sprintf("Raise sort_buffer_size above %s and read_rnd_buffer_size above %s.", hrBytesRnd(p.VN("sort_buffer_size")), hrBytesRnd(p.VN("read_rnd_buffer_size"))),
@@ -270,7 +270,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if p.C("joins_without_indexes_per_day") > 250 {
 		d := fmt.Sprintf("Raise join_buffer_size above %s, or always use indexes with JOINs. Raise join_buffer_size only until no JOIN runs without an index.", hrBytes(p.VN("join_buffer_size")))
 		if p.VN("join_buffer_size") >= 4*1024*1024 {
-			d = "Always use indexes with JOINs: join_buffer_size is already 4M or more."
+			d = "Always use indexes with JOINs. join_buffer_size is already 4M or more."
 		}
 		add(mytuner.Advice{ID: "stats.joins-without-indexes", Level: mytuner.Warn, Title: "Joins without indexes",
 			Message: fmt.Sprintf("%.0f joins ran without indexes (%.0f per day).", p.C("joins_without_indexes"), p.C("joins_without_indexes_per_day")),
@@ -281,20 +281,20 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	// Temporary tables.
 	if p.SN("Created_tmp_tables") > 0 {
-		tmp := fmt.Sprintf("%.0f%% of temporary tables were created on disk (%s of %s).", p.C("pct_temp_disk"), hrNum(p.SN("Created_tmp_disk_tables")), hrNum(p.SN("Created_tmp_tables")))
+		tmp := fmt.Sprintf("The server created %.0f%% of the temporary tables on disk (%s of %s).", p.C("pct_temp_disk"), hrNum(p.SN("Created_tmp_disk_tables")), hrNum(p.SN("Created_tmp_tables")))
 		switch {
 		case p.C("pct_temp_disk") > 25 && p.C("max_tmp_table_size") < 256*1024*1024:
 			add(mytuner.Advice{ID: "stats.tmp-disk-high", Level: mytuner.Warn, Title: "Temporary tables on disk", Message: tmp,
-				Detail: fmt.Sprintf("Raise tmp_table_size above %s and max_heap_table_size above %s, and keep the two equal. Reduce SELECT DISTINCT queries that have no LIMIT clause.",
+				Detail: fmt.Sprintf("Raise tmp_table_size above %s and max_heap_table_size above %s. Keep the two values equal. Reduce the SELECT DISTINCT queries that have no LIMIT clause.",
 					hrBytesRnd(p.VN("tmp_table_size")), hrBytesRnd(p.VN("max_heap_table_size"))), DocRef: p.docVar("tmp_table_size")})
 		case p.C("pct_temp_disk") > 25:
 			add(mytuner.Advice{ID: "stats.tmp-disk-high-large-tmp", Level: mytuner.Warn, Title: "Temporary tables on disk", Message: tmp,
-				Detail: "The temporary table size is already large: reduce result set sizes, and reduce SELECT DISTINCT queries without LIMIT clauses."})
+				Detail: "The temporary table size is already large. Reduce the result set sizes. Reduce the SELECT DISTINCT queries without LIMIT clauses."})
 		default:
 			add(mytuner.Advice{ID: "stats.tmp-disk-ok", Level: mytuner.OK, Title: "Temporary tables", Message: tmp})
 		}
 	} else {
-		add(mytuner.Advice{ID: "stats.no-tmp-tables", Level: mytuner.OK, Title: "Temporary tables", Message: "No temporary table was created on disk."})
+		add(mytuner.Advice{ID: "stats.no-tmp-tables", Level: mytuner.OK, Title: "Temporary tables", Message: "The server created no temporary table on disk."})
 	}
 
 	// TempTable mmap against the free space of tmpdir, on the local host only.
@@ -308,7 +308,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			if num(v) > avail {
 				add(mytuner.Advice{ID: "stats.temptable-mmap-over-disk", Level: mytuner.Warn, Title: "temptable_max_mmap above free disk",
 					Message: fmt.Sprintf("temptable_max_mmap (%s) is greater than the free disk space on %s (%s).", hrBytes(num(v)), first, hrBytes(avail)),
-					Detail:  fmt.Sprintf("Reduce temptable_max_mmap or free up disk space in %s to avoid TempTable engine failures.", first), DocRef: p.docVar("temptable_max_mmap")})
+					Detail:  fmt.Sprintf("Reduce temptable_max_mmap, or make more disk space free in %s, to prevent TempTable engine failures.", first), DocRef: p.docVar("temptable_max_mmap")})
 			} else {
 				add(mytuner.Advice{ID: "stats.temptable-mmap-ok", Level: mytuner.OK, Title: "temptable_max_mmap fits on disk",
 					Message: fmt.Sprintf("temptable_max_mmap (%s) fits in the free disk space on %s (%s).", hrBytes(num(v)), first, hrBytes(avail))})
@@ -348,8 +348,8 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 				tv = "table_open_cache"
 			}
 			add(mytuner.Advice{ID: "stats.table-cache-hit-rate-low", Level: mytuner.Warn, Title: "Low table cache hit rate", Message: tcm,
-				Detail: fmt.Sprintf("Raise %[1]s above %[2]s gradually to avoid file descriptor limits; open_files_limit (%[3]s) should stay greater than %[1]s. "+
-					"Read https://bit.ly/2Fulv7r before raising it over 64, and %[4]s for MariaDB. The scalability problem affects MyISAM only (https://bugs.mysql.com/bug.php?id=49177) and is fixed in MySQL 5.7.9 and newer.",
+				Detail: fmt.Sprintf("Raise %[1]s above %[2]s in small steps to avoid file descriptor limits. open_files_limit (%[3]s) should stay greater than %[1]s. "+
+					"Read https://bit.ly/2Fulv7r before you raise it over 64. On MariaDB, read %[4]s. The scalability problem affects MyISAM only (https://bugs.mysql.com/bug.php?id=49177). MySQL 5.7.9 and newer do not have this problem.",
 					tv, dash(p.V(tv)), dash(p.V("open_files_limit")), docTableCache), DocRef: p.docVar(tv)})
 			// perl: the MariaDB test reads version, which calculations may have cut; is_mariadb is used here.
 			if p.GE(5, 6, 6) && !p.MariaDB() && p.VHas("table_open_cache_instances") {
@@ -362,7 +362,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 					}
 					if p.VN("table_open_cache_instances") < rec {
 						add(mytuner.Advice{ID: "stats.table-open-cache-instances-low", Level: mytuner.Warn, Title: "Few table cache instances",
-							Message: fmt.Sprintf("table_open_cache_instances is %s, but %.0f is recommended for %d CPUs.", p.V("table_open_cache_instances"), rec, cpus),
+							Message: fmt.Sprintf("table_open_cache_instances is %s, but the recommended value is %.0f for %d CPUs.", p.V("table_open_cache_instances"), rec, cpus),
 							Detail:  fmt.Sprintf("Set table_open_cache_instances=%.0f.", rec), DocRef: p.docVar("table_open_cache_instances")})
 					}
 				}
@@ -409,11 +409,11 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	// Table locks.
 	if p.C("pct_table_locks_immediate") < 95 {
 		add(mytuner.Advice{ID: "stats.table-locks-waited", Level: mytuner.Warn, Title: "Table lock waits",
-			Message: fmt.Sprintf("Only %.0f%% of table locks were acquired immediately.", p.C("pct_table_locks_immediate")),
-			Detail:  "Optimize queries and/or use InnoDB to reduce lock waits."})
+			Message: fmt.Sprintf("The server acquired only %.0f%% of the table locks immediately.", p.C("pct_table_locks_immediate")),
+			Detail:  "Optimize the queries, use InnoDB, or do both to reduce lock waits."})
 	} else {
 		add(mytuner.Advice{ID: "stats.table-locks-ok", Level: mytuner.OK, Title: "Table locks",
-			Message: fmt.Sprintf("%.0f%% of table locks were acquired immediately (%s of %s).", p.C("pct_table_locks_immediate"),
+			Message: fmt.Sprintf("The server acquired %.0f%% of the table locks immediately (%s of %s).", p.C("pct_table_locks_immediate"),
 				hrNum(p.SN("Table_locks_immediate")), hrNum(p.SN("Table_locks_waited")+p.SN("Table_locks_immediate")))})
 	}
 
@@ -437,11 +437,11 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	// and 2). NEVER and OFF mean off here, and the advice names AUTO.
 	case strings.EqualFold(p.V("concurrent_insert"), "OFF") || strings.EqualFold(p.V("concurrent_insert"), "NEVER"):
 		add(mytuner.Advice{ID: "stats.concurrent-insert-off", Level: mytuner.Todo, Title: "concurrent_insert off",
-			Message: fmt.Sprintf("concurrent_insert is %s.", p.V("concurrent_insert")), Detail: "Enable concurrent_insert by setting it to AUTO.", DocRef: p.docVar("concurrent_insert")})
+			Message: fmt.Sprintf("concurrent_insert is %s.", p.V("concurrent_insert")), Detail: "Set concurrent_insert to AUTO to enable it.", DocRef: p.docVar("concurrent_insert")})
 	// perl: an absent variable also asked to enable it; here only a present 0 or empty value does.
 	case p.VHas("concurrent_insert") && (p.V("concurrent_insert") == "" || p.V("concurrent_insert") == "0"):
 		add(mytuner.Advice{ID: "stats.concurrent-insert-zero", Level: mytuner.Todo, Title: "concurrent_insert off",
-			Message: "concurrent_insert is 0.", Detail: "Enable concurrent_insert by setting it to 1.", DocRef: p.docVar("concurrent_insert")})
+			Message: "concurrent_insert is 0.", Detail: "Set concurrent_insert to 1 to enable it.", DocRef: p.docVar("concurrent_insert")})
 	}
 	return out
 }

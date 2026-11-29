@@ -58,7 +58,7 @@ func (AntiPatternsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		out = append(out, mytuner.Advice{ID: "anti_patterns.full-scans", Level: mytuner.Warn, Section: section, Title: "Queries with full table scans",
 			Message: fmt.Sprintf("%d statement digests run full table scans.", len(r.Rows)),
-			Detail:  strings.Join(lines, "\n") + "\nOptimize these queries; use EXPLAIN to find the missing indexes."})
+			Detail:  strings.Join(lines, "\n") + "\nOptimize these queries. Use EXPLAIN to find the missing indexes."})
 	default:
 		out = append(out, mytuner.Advice{ID: "anti_patterns.no-full-scans", Level: mytuner.OK, Section: section, Title: "No full scan patterns",
 			Message: "No statement digest shows full table scans."})
@@ -81,7 +81,7 @@ func (AntiPatternsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		out = append(out, mytuner.Advice{ID: "anti_patterns.disk-tmp-tables", Level: mytuner.Warn, Section: section, Title: "Queries with disk temporary tables",
 			Message: fmt.Sprintf("%d statement digests create temporary tables on disk.", len(r.Rows)),
-			Detail:  strings.Join(lines, "\n") + "\nFind the queries that create the most disk temporary tables; optimize them or raise tmp_table_size."})
+			Detail:  strings.Join(lines, "\n") + "\nFind the queries that create the most temporary tables on disk. Optimize them, or raise tmp_table_size."})
 	}
 	return out
 }

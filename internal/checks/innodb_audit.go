@@ -132,7 +132,7 @@ func (TableDefinitionCacheCheck) Run(_ context.Context, p *Probe) []mytuner.Advi
 			suggest = 2000
 		}
 		out = append(out, mytuner.Advice{ID: "table_definition_cache.high-eviction", Level: mytuner.Warn, Section: section, Title: "Table definition cache thrashing",
-			Message: fmt.Sprintf("table_definition_cache is %.1f%% full (%.0f of %.0f) and %.1f table definitions are opened per second.", fill, open, tdc, rate),
+			Message: fmt.Sprintf("table_definition_cache is %.1f%% full (%.0f of %.0f). The server opens %.1f table definitions per second.", fill, open, tdc, rate),
 			Detail:  fmt.Sprintf("Increase table_definition_cache (now %.0f) to at least %.0f to reduce table definition disk reads and mutex waits.", tdc, suggest),
 			DocRef:  p.docVar("table_definition_cache")})
 	}

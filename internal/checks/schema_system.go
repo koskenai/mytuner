@@ -63,7 +63,7 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		}
 		out := []mytuner.Advice{{ID: "system.remote", Level: mytuner.Info, Section: section,
 			Title:   "Local system checks skipped",
-			Message: fmt.Sprintf("The server runs on %s, so the host checks are skipped. Run mytuner with -os-inspect on the database host to get them.", kind),
+			Message: fmt.Sprintf("The server runs on %s, so mytuner skips the host checks. Run mytuner with -os-inspect on the database host to include them.", kind),
 			Detail: fmt.Sprintf("Host name: %s\nOperating system: %s\nCPU architecture: %s\nPhysical memory: %s\nDatabase uptime: %s",
 				dash(p.V("hostname")), dash(p.V("version_compile_os")), dash(p.V("version_compile_machine")), ram, prettyUptime(p.SN("Uptime")))}}
 		// The remote branch of the Perl also rates the RAM when --forcemem gives it.
@@ -71,7 +71,7 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 	if runtime.GOOS != "linux" {
 		return []mytuner.Advice{{ID: "system.not-linux", Level: mytuner.Info, Section: section,
-			Title: "Local system checks skipped", Message: "The host is not a Linux server, so the system checks are skipped."}}
+			Title: "Local system checks skipped", Message: "The host is not a Linux server, so mytuner skips the system checks."}}
 	}
 	var out []mytuner.Advice
 	container := sysIsContainer()
@@ -112,7 +112,7 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 	msg := "The server runs on this Linux host."
 	if container {
-		msg = "The server runs in a container. Host network, process, filesystem and kernel checks are skipped."
+		msg = "The server runs in a container. mytuner skips the host network, process, filesystem and kernel checks."
 	}
 	out = append(out, mytuner.Advice{ID: "system.info", Level: mytuner.Info, Section: section,
 		Title: "System", Message: msg, Detail: strings.Join(info, "\n")})
@@ -139,7 +139,7 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			out = append(out, mytuner.Advice{ID: "system.other-processes-memory", Level: mytuner.Warn, Section: section,
 				Title:   "Other processes use much RAM",
 				Message: "Processes other than mysqld use more than 15% of the physical memory: " + share + ".",
-				Detail:  "Stop the other processes or give the database a dedicated server. Do not apply memory settings until then: the OOM killer can stop mysqld."})
+				Detail:  "Stop the other processes or give the database a dedicated server. Do not apply memory settings before then. The OOM killer can stop mysqld."})
 		} else {
 			out = append(out, mytuner.Advice{ID: "system.other-processes-memory-ok", Level: mytuner.Info, Section: section,
 				Title:   "Other processes",
@@ -272,7 +272,7 @@ func sysInterfaces() string {
 		}
 		l = append(l, fmt.Sprintf("%s mtu %d %s", i.Name, i.MTU, strings.Join(a, " ")))
 	}
-	return strings.Join(l, "; ")
+	return strings.Join(l, ", ")
 }
 
 var (
@@ -421,7 +421,7 @@ func sysKernel(p *Probe, section string) []mytuner.Advice {
 		if num(v) > 10 {
 			out = append(out, mytuner.Advice{ID: "system.swappiness-high", Level: mytuner.Warn, Section: section,
 				Title:   "Swappiness above 10",
-				Message: fmt.Sprintf("vm.swappiness is %s. Above 10 the kernel swaps database memory out early.", v),
+				Message: fmt.Sprintf("vm.swappiness is %s. Above 10, the kernel moves database memory to swap early.", v),
 				Detail:  "Set vm.swappiness to 10 or lower: echo 10 > /proc/sys/vm/swappiness, and vm.swappiness=10 in /etc/sysctl.conf.",
 				DocRef:  sysDocVM + "#swappiness"})
 		} else {

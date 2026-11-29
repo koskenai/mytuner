@@ -102,22 +102,22 @@ func (WorkloadCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			}
 			add(mytuner.Advice{ID: "workload.top-waits", Level: mytuner.Info, Title: "Top wait events",
 				Message: fmt.Sprintf("The %d wait events with the most total wait time, without idle and table I/O.", len(lines)),
-				Detail:  strings.Join(list, "; ") + ".", DocRef: docPFSWaits})
+				Detail:  strings.Join(list, ", ") + ".", DocRef: docPFSWaits})
 			// perl: no minimum, so an idle server got a bottleneck verdict from a second of waits.
 			// The waits must add up to at least 10 seconds and 1% of the uptime before one of them is called the bottleneck.
 			if tw := disk + lock + net; tw > 0 && tw/1e12 >= 10 && tw/1e12 >= p.SN("Uptime")*0.01 {
 				switch {
 				case disk/tw > 0.5:
 					add(mytuner.Advice{ID: "workload.bottleneck-disk", Level: mytuner.Warn, Title: "Disk I/O bottleneck",
-						Message: "File I/O waits make up most of the top wait time: disk I/O is the main bottleneck.",
+						Message: "File I/O waits are most of the top wait time. Disk I/O is the main bottleneck.",
 						Detail:  "Check the storage performance and the swap use, or increase the buffer pool.", DocRef: docPFSWaits})
 				case lock/tw > 0.5:
 					add(mytuner.Advice{ID: "workload.bottleneck-locks", Level: mytuner.Warn, Title: "Lock contention bottleneck",
-						Message: "Mutex and lock waits make up most of the top wait time: lock contention is the main bottleneck.",
+						Message: "Mutex and lock waits are most of the top wait time. Lock contention is the main bottleneck.",
 						Detail:  "Optimize slow transactions and reduce the lock wait timeout.", DocRef: docPFSWaits})
 				case net/tw > 0.5:
 					add(mytuner.Advice{ID: "workload.bottleneck-network", Level: mytuner.Warn, Title: "Network bottleneck",
-						Message: "Socket waits make up most of the top wait time: network I/O is the main bottleneck.",
+						Message: "Socket waits are most of the top wait time. Network I/O is the main bottleneck.",
 						Detail:  "Check the latency of the client connections and the network bandwidth.", DocRef: docPFSWaits})
 				}
 			}
@@ -158,26 +158,26 @@ func (WorkloadCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		name := fmt.Sprintf("`%s`.`%s`.`%s` (%s)", schema, table, col, typ)
 		switch {
 		case r > 0.80:
-			near = append(near, fmt.Sprintf("%s at %s, %.1f%% of %.0f", name, cur, r*100, maxVal))
+			near = append(near, fmt.Sprintf("%s at %s (%.1f%% of %.0f)", name, cur, r*100, maxVal))
 		case r > 0.50:
 			half = append(half, fmt.Sprintf("%s at %.1f%%", name, r*100))
 		}
 	}
 	if len(near) > 0 {
 		add(mytuner.Advice{ID: "workload.auto-increment-near-max", Level: mytuner.Bad, Title: "Auto-increment near its maximum",
-			Message: fmt.Sprintf("%d auto-increment columns have used more than 80%% of their type's range. Inserts fail when a column reaches its maximum.", len(near)),
-			Detail:  "Change the column type to BIGINT or reset the sequence: " + strings.Join(near, "; ") + "."})
+			Message: fmt.Sprintf("%d auto-increment columns use more than 80%% of the range of their type. An insert fails when a column reaches its maximum.", len(near)),
+			Detail:  "Change the column type to BIGINT or reset the sequence: " + strings.Join(near, ", ") + "."})
 	}
 	if len(half) > 0 {
 		shown := half
 		more := ""
 		if len(shown) > 10 {
-			more = fmt.Sprintf("; and %d more", len(shown)-10)
+			more = fmt.Sprintf(", and %d more", len(shown)-10)
 			shown = shown[:10]
 		}
 		add(mytuner.Advice{ID: "workload.auto-increment-half-used", Level: mytuner.Info, Title: "Auto-increment past half",
-			Message: fmt.Sprintf("%d auto-increment columns have used more than 50%% of their type's range.", len(half)),
-			Detail:  strings.Join(shown, "; ") + more + "."})
+			Message: fmt.Sprintf("%d auto-increment columns use more than 50%% of the range of their type.", len(half)),
+			Detail:  strings.Join(shown, ", ") + more + "."})
 	}
 	return out
 }
@@ -223,6 +223,6 @@ func workloadChurn(ctx context.Context, p *Probe, add func(mytuner.Advice), sect
 	if len(matched) > 0 {
 		add(mytuner.Advice{ID: "workload.high-churn-fragmented", Level: mytuner.Warn, Title: "Fragmented high-churn tables",
 			Message: fmt.Sprintf("%d of the tables with the most writes are fragmented.", len(matched)),
-			Detail:  "Defragment them (OPTIMIZE TABLE) to reclaim the space of deleted and updated rows: " + strings.Join(matched, "; ") + "."})
+			Detail:  "Defragment them (OPTIMIZE TABLE) to reclaim the space of removed and updated rows: " + strings.Join(matched, ", ") + "."})
 	}
 }

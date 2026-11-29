@@ -81,7 +81,7 @@ func (InnoDBCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			Message: "innodb_file_per_table is ON.", DocRef: p.docVar("innodb_file_per_table")})
 	} else {
 		add(mytuner.Advice{ID: "innodb.file-per-table-off", Level: mytuner.Warn, Title: "File per table off",
-			Message: fmt.Sprintf("innodb_file_per_table is %s, so every table lives in the system tablespace.", dash(p.V("innodb_file_per_table"))),
+			Message: fmt.Sprintf("innodb_file_per_table is %s, so every table is in the system tablespace.", dash(p.V("innodb_file_per_table"))),
 			Detail:  "Set innodb_file_per_table=ON.", DocRef: p.docVar("innodb_file_per_table")})
 	}
 
@@ -177,7 +177,7 @@ func innodbBuffers(p *Probe) mytuner.Advice {
 	}
 	return mytuner.Advice{ID: "innodb.buffers", Level: mytuner.Info, Section: innodbSection, Title: "InnoDB buffers",
 		Message: fmt.Sprintf("InnoDB is enabled. The buffer pool is %s.", hrBytes(p.VN("innodb_buffer_pool_size"))),
-		Detail:  strings.Join(d, "; ") + "."}
+		Detail:  strings.Join(d, ", ") + "."}
 }
 
 // innodbFmtNum prints a calculated ratio the short way: 75, 37.5, 12.35.
@@ -212,7 +212,7 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 		}
 		if uptime <= 3600 {
 			add(mytuner.Advice{ID: "innodb.redo-uptime-short", Level: mytuner.Info, Title: "Redo log not sized yet",
-				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. The server has run for less than one hour, too short to size the redo log from the write rate.", hrBytes(capacity)),
+				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. The server uptime is less than one hour. This time is too short to size the redo log from the write rate.", hrBytes(capacity)),
 				DocRef:  p.docVar("innodb_redo_log_capacity")})
 			return out
 		}
@@ -233,11 +233,11 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 		}
 		if capacity < rec*0.9 {
 			add(mytuner.Advice{ID: "innodb.redo-log-capacity-small", Level: mytuner.Warn, Title: "Redo log too small for the write rate",
-				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. InnoDB writes %s of redo log per hour, so %s is recommended.", hrBytes(capacity), hrBytes(hourly), hrBytes(rec)),
+				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. InnoDB writes %s of redo log per hour. The recommended capacity is %s.", hrBytes(capacity), hrBytes(hourly), hrBytes(rec)),
 				Detail:  fmt.Sprintf("Set innodb_redo_log_capacity to at least %s.", hrBytes(rec)), DocRef: p.docVar("innodb_redo_log_capacity")})
 		} else {
 			add(mytuner.Advice{ID: "innodb.redo-log-capacity-ok", Level: mytuner.OK, Title: "Redo log fits the write rate",
-				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. InnoDB writes %s of redo log per hour, and %s is recommended.", hrBytes(capacity), hrBytes(hourly), hrBytes(rec)),
+				Message: fmt.Sprintf("innodb_redo_log_capacity is %s. InnoDB writes %s of redo log per hour. The recommended capacity is %s.", hrBytes(capacity), hrBytes(hourly), hrBytes(rec)),
 				DocRef:  p.docVar("innodb_redo_log_capacity")})
 		}
 		return out
@@ -261,7 +261,7 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 			}
 			detail := fmt.Sprintf("Set innodb_log_file_size to %s if possible, so the total log file size equals 25%% of the buffer pool. A larger innodb_log_file_size or innodb_log_files_in_group means a longer crash recovery.", hrBytes(bp/g/4))
 			if p.LE(5, 6, 2) {
-				detail += " For MySQL 5.6.2 and lower, the total innodb_log_file_size should have a ceiling of (4096MB / log files in group) - 1MB."
+				detail += " On MySQL 5.6.2 and lower, the total innodb_log_file_size should not be more than (4096MB / log files in group) - 1MB."
 			}
 			add(mytuner.Advice{ID: "innodb.log-file-ratio", Level: mytuner.Warn, Title: "Log files not 25% of the buffer pool",
 				Message: fmt.Sprintf("innodb_log_file_size is %s in %s file(s) and innodb_buffer_pool_size is %s, a ratio of %s%%. It should be 25%%.", hrBytes(lf), dash(groups), hrBytes(bp), innodbFmtNum(ratio)),
@@ -276,7 +276,7 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 	} else {
 		add(mytuner.Advice{ID: "innodb.log-file-ratio-ok", Level: mytuner.OK, Title: "Log files 25% of the buffer pool",
 			Message: fmt.Sprintf("innodb_log_file_size is %s in %s file(s) and innodb_buffer_pool_size is %s, a ratio of %s%%.", hrBytes(lf), dash(groups), hrBytes(bp), innodbFmtNum(ratio)),
-			Detail:  "Before changing innodb_log_file_size or innodb_log_files_in_group, read https://bit.ly/2TcGgtU.", DocRef: p.docVar("innodb_log_file_size")})
+			Detail:  "Read https://bit.ly/2TcGgtU before you change innodb_log_file_size or innodb_log_files_in_group.", DocRef: p.docVar("innodb_log_file_size")})
 	}
 	return out
 }
@@ -300,7 +300,7 @@ func innodbInstancesAndChunks(p *Probe, bp float64) []mytuner.Advice {
 			want := math.Trunc(bp / (1024 * 1024 * 1024))
 			note := ""
 			if cpus := innodbCPUCores(p); cpus > 0 && want > float64(cpus) {
-				note = fmt.Sprintf(" The value is capped by the number of CPU cores (%d).", cpus)
+				note = fmt.Sprintf(" The number of CPU cores (%d) limits the value.", cpus)
 				want = float64(cpus)
 			}
 			want = math.Min(want, 64)
@@ -326,7 +326,7 @@ func innodbInstancesAndChunks(p *Probe, bp float64) []mytuner.Advice {
 	switch {
 	case p.MariaDB() && p.GE(10, 8, 0) && p.VHas("innodb_buffer_pool_chunk_size") && chunk == 0:
 		add(mytuner.Advice{ID: "innodb.chunk-size-autosize", Level: mytuner.Info, Title: "Chunk size autosized",
-			Message: "innodb_buffer_pool_chunk_size is 0 (autosize), so the chunk alignment is not checked.", DocRef: p.docVar("innodb_buffer_pool_chunk_size")})
+			Message: "innodb_buffer_pool_chunk_size is 0 (autosize), so mytuner does not check the chunk alignment.", DocRef: p.docVar("innodb_buffer_pool_chunk_size")})
 	case !p.VHas("innodb_buffer_pool_chunk_size") || chunk == 0 || !p.VHas("innodb_buffer_pool_size") || bp == 0 || !p.VHas("innodb_buffer_pool_instances") || inst == 0:
 		undef := func(k string) string {
 			if !p.VHas(k) {
@@ -335,8 +335,8 @@ func innodbInstancesAndChunks(p *Probe, bp float64) []mytuner.Advice {
 			return p.V(k)
 		}
 		add(mytuner.Advice{ID: "innodb.chunk-unknown", Level: mytuner.Warn, Title: "Chunk breakdown unknown",
-			Message: "The buffer pool chunk breakdown cannot be calculated because a value is missing or zero.",
-			Detail: fmt.Sprintf("innodb_buffer_pool_size: %s; innodb_buffer_pool_chunk_size: %s; innodb_buffer_pool_instances: %s.",
+			Message: "mytuner cannot calculate the chunk breakdown of the buffer pool because a value is missing or zero.",
+			Detail: fmt.Sprintf("innodb_buffer_pool_size: %s, innodb_buffer_pool_chunk_size: %s, innodb_buffer_pool_instances: %s.",
 				undef("innodb_buffer_pool_size"), undef("innodb_buffer_pool_chunk_size"), undef("innodb_buffer_pool_instances"))})
 	default:
 		chunks := math.Trunc(bp / chunk)
@@ -385,7 +385,7 @@ func innodbEfficiency(p *Probe) []mytuner.Advice {
 			Message: fmt.Sprintf("Innodb_log_writes (%.0f) is above Innodb_log_write_requests (%.0f), so the write log efficiency is not reliable.", writes, wreqs)})
 	case p.CHas("pct_write_efficiency") && p.C("pct_write_efficiency") < 90 && p.SHas("Innodb_log_waits") && waits > 0:
 		add(mytuner.Advice{ID: "innodb.write-efficiency-low", Level: mytuner.Warn, Title: "Low write log efficiency",
-			Message: fmt.Sprintf("The log buffer absorbed %s%% of log write requests (%.0f hits of %.0f), and InnoDB waited for the log buffer %.0f times.", innodbFmtNum(math.Abs(p.C("pct_write_efficiency"))), math.Abs(wreqs-writes), wreqs, waits),
+			Message: fmt.Sprintf("The log buffer absorbed %s%% of log write requests (%.0f hits of %.0f). InnoDB waited for the log buffer %.0f times.", innodbFmtNum(math.Abs(p.C("pct_write_efficiency"))), math.Abs(wreqs-writes), wreqs, waits),
 			Detail:  fmt.Sprintf("Set innodb_log_buffer_size above %s.", hrBytesRnd(p.VN(logBuf))), DocRef: p.docVar(logBuf)})
 	default:
 		add(mytuner.Advice{ID: "innodb.write-efficiency-ok", Level: mytuner.OK, Title: "Write log efficiency",
@@ -434,7 +434,7 @@ func innodbTransactions(p *Probe) []mytuner.Advice {
 	}
 	if len(d) > 0 {
 		add(mytuner.Advice{ID: "innodb.transactions", Level: mytuner.Info, Title: "InnoDB transactions",
-			Message: "InnoDB transaction settings and activity.", Detail: strings.Join(d, "; ") + "."})
+			Message: "InnoDB transaction settings and activity.", Detail: strings.Join(d, ", ") + "."})
 	}
 	if p.VHas("innodb_snapshot_isolation") && p.V("innodb_snapshot_isolation") == "OFF" && iso == "REPEATABLE-READ" {
 		add(mytuner.Advice{ID: "innodb.snapshot-isolation-off", Level: mytuner.Warn, Title: "Snapshot isolation off",
@@ -443,8 +443,8 @@ func innodbTransactions(p *Probe) []mytuner.Advice {
 	}
 	if longest > 3600 {
 		add(mytuner.Advice{ID: "innodb.long-transaction", Level: mytuner.Warn, Title: "Long running transaction",
-			Message: fmt.Sprintf("An InnoDB transaction has run for %s.", prettyUptime(longest)),
-			Detail:  "Long running transactions can cause InnoDB history list length to increase and impact performance."})
+			Message: fmt.Sprintf("The longest open InnoDB transaction started %s ago.", prettyUptime(longest)),
+			Detail:  "A long running transaction can increase the InnoDB history list length and decrease performance."})
 	}
 	return out
 }
@@ -464,7 +464,7 @@ func innodbStorage(p *Probe) []mytuner.Advice {
 	ssd := strings.Contains(st, "SSD") || strings.Contains(st, "NVMe")
 	if !ssd && st != "HDD" {
 		add(mytuner.Advice{ID: "innodb.storage-mixed", Level: mytuner.Info, Title: "Mixed storage",
-			Message: fmt.Sprintf("The host has %s storage, so the flushing settings are not checked against the disk type.", st)})
+			Message: fmt.Sprintf("The host has %s storage, so mytuner does not compare the flushing settings with the disk type.", st)})
 	}
 	if p.VHas("innodb_flush_neighbors") {
 		fn := p.VN("innodb_flush_neighbors")
@@ -528,14 +528,14 @@ func innodbIndexRatio(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 	list := func(l []string) string {
 		if len(l) > 10 {
-			return strings.Join(l[:10], "; ") + fmt.Sprintf("; and %d more.", len(l)-10)
+			return strings.Join(l[:10], ", ") + fmt.Sprintf(", and %d more.", len(l)-10)
 		}
-		return strings.Join(l, "; ") + "."
+		return strings.Join(l, ", ") + "."
 	}
 	switch {
 	case checked == 0:
 		out = append(out, mytuner.Advice{ID: "innodb.index-ratio-none", Level: mytuner.Info, Section: section, Title: "No large InnoDB tables",
-			Message: "No InnoDB table has more than 50,000 rows, so no index/data ratio was calculated."})
+			Message: "No InnoDB table has more than 50,000 rows, so mytuner calculated no index/data ratio."})
 	default:
 		if len(under) > 0 {
 			out = append(out, mytuner.Advice{ID: "innodb.index-ratio-under-indexed", Level: mytuner.Warn, Section: section, Title: "Under-indexed tables",
@@ -566,8 +566,8 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	// I/O pressure
 	if wf := p.SN("Innodb_buffer_pool_wait_free"); p.SHas("Innodb_buffer_pool_wait_free") && wf > 0 {
-		add(mytuner.Advice{ID: "innodb.buffer-pool-wait-free", Level: mytuner.Warn, Title: "Waits for free buffer pages",
-			Message: fmt.Sprintf("Innodb_buffer_pool_wait_free is %s: InnoDB waited for clean pages, a sign of I/O pressure.", p.S("Innodb_buffer_pool_wait_free")),
+		add(mytuner.Advice{ID: "innodb.buffer-pool-wait-free", Level: mytuner.Warn, Title: "Waits for free pages",
+			Message: fmt.Sprintf("Innodb_buffer_pool_wait_free is %s. InnoDB waited for clean pages. This is a sign of I/O pressure.", p.S("Innodb_buffer_pool_wait_free")),
 			Detail: fmt.Sprintf("Increase innodb_io_capacity (now %s) or innodb_io_capacity_max (now %s) to reduce the waits for free buffer pages.",
 				innodbOr(p, "innodb_io_capacity", "0"), innodbOr(p, "innodb_io_capacity_max", "0")), DocRef: p.docVar("innodb_io_capacity")})
 	}
@@ -577,7 +577,7 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 		ev := p.SN("Innodb_buffer_pool_read_ahead_evicted")
 		if r := ev / ra * 100; r > 20 {
 			add(mytuner.Advice{ID: "innodb.read-ahead-evicted", Level: mytuner.Warn, Title: "Read-ahead pages evicted unused",
-				Message: fmt.Sprintf("%.2f%% of read-ahead pages were evicted without being accessed.", r),
+				Message: fmt.Sprintf("InnoDB evicted %.2f%% of the read-ahead pages before any access to them.", r),
 				Detail: fmt.Sprintf("Decrease innodb_read_ahead_threshold (now %s) or disable innodb_random_read_ahead to reduce read-ahead page eviction.",
 					innodbOr(p, "innodb_read_ahead_threshold", "56")), DocRef: p.docVar("innodb_read_ahead_threshold")})
 		}
@@ -586,8 +586,8 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 	// Purge lag
 	if p.SHas("Innodb_history_list_length") && p.SN("Innodb_history_list_length") > 100000 {
 		add(mytuner.Advice{ID: "innodb.history-list-long", Level: mytuner.Warn, Title: "Long history list",
-			Message: fmt.Sprintf("Innodb_history_list_length is %s. The purge may lag behind.", p.S("Innodb_history_list_length")),
-			Detail: fmt.Sprintf("Increase innodb_purge_threads (now %s, up to 32) and look for long running transactions to prevent MVCC purge lag.",
+			Message: fmt.Sprintf("Innodb_history_list_length is %s. The purge may be late.", p.S("Innodb_history_list_length")),
+			Detail: fmt.Sprintf("Increase innodb_purge_threads (now %s, up to 32). Find the long running transactions to prevent MVCC purge lag.",
 				innodbOr(p, "innodb_purge_threads", "0")), DocRef: p.docVar("innodb_purge_threads")})
 	}
 
@@ -619,7 +619,7 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 		if fm := p.V("innodb_flush_method"); fm != "O_DIRECT" && fm != "O_DIRECT_NO_FSYNC" {
 			add(mytuner.Advice{ID: "innodb.fdatasync-off", Level: mytuner.Info, Title: "fdatasync off",
 				Message: fmt.Sprintf("innodb_use_fdatasync is OFF and innodb_flush_method is %s.", dash(fm)),
-				Detail:  "Consider enabling innodb_use_fdatasync = ON to reduce fsync system call overhead on Linux if not using O_DIRECT.", DocRef: p.docVar("innodb_use_fdatasync")})
+				Detail:  "If the server does not use O_DIRECT, consider innodb_use_fdatasync = ON to reduce the fsync system call overhead on Linux.", DocRef: p.docVar("innodb_use_fdatasync")})
 		}
 	}
 
@@ -675,7 +675,7 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 		if p.V("innodb_status_output_locks") == "OFF" {
 			add(mytuner.Advice{ID: "innodb.status-output-locks-off", Level: mytuner.Info, Title: "Lock monitor off",
 				Message: "innodb_status_output_locks is OFF.",
-				Detail:  "Consider enabling innodb_status_output_locks = ON during active lock contention troubleshooting to print lock details in SHOW ENGINE INNODB STATUS.", DocRef: p.docVar("innodb_status_output_locks")})
+				Detail:  "When you troubleshoot lock contention, consider innodb_status_output_locks = ON. Then SHOW ENGINE INNODB STATUS shows the lock details.", DocRef: p.docVar("innodb_status_output_locks")})
 		} else {
 			add(mytuner.Advice{ID: "innodb.status-output-locks-on", Level: mytuner.OK, Title: "Lock monitor on",
 				Message: "innodb_status_output_locks is ON.", DocRef: p.docVar("innodb_status_output_locks")})

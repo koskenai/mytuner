@@ -49,23 +49,23 @@ type pfsBlock struct {
 }
 
 var pfsBlocks = []pfsBlock{
-	{ID: "pfs.top-users-by-connections", Fail: pfsFail{ID: "pfs.top-users-by-connections-query-failed"}, Title: "Top 5 users by connections", From: "sys.user_summary",
+	{ID: "pfs.top-users-by-connections", Fail: pfsFail{ID: "pfs.top-users-by-connections-query-failed"}, Title: "Top 5 user names by connections", From: "sys.user_summary",
 		Q: "select user, total_connections from sys.user_summary order by total_connections desc LIMIT 5", Cols: "--", Suffix: " conn(s)"},
-	{ID: "pfs.top-users-by-statements", Fail: pfsFail{ID: "pfs.top-users-by-statements-query-failed"}, Title: "Top 5 users by statements", From: "sys.user_summary",
+	{ID: "pfs.top-users-by-statements", Fail: pfsFail{ID: "pfs.top-users-by-statements-query-failed"}, Title: "Top 5 user names by statements", From: "sys.user_summary",
 		Q: "select user, statements from sys.user_summary order by statements desc LIMIT 5", Cols: "--", Suffix: " stmt(s)"},
-	{ID: "pfs.top-users-by-statement-latency", Fail: pfsFail{ID: "pfs.top-users-by-statement-latency-query-failed"}, Title: "Top 5 users by average statement latency", From: "sys.x$user_summary",
+	{ID: "pfs.top-users-by-statement-latency", Fail: pfsFail{ID: "pfs.top-users-by-statement-latency-query-failed"}, Title: "Top 5 user names by average statement latency", From: "sys.x$user_summary",
 		Q: "select user, statement_avg_latency from sys.x$user_summary order by statement_avg_latency desc LIMIT 5", Cols: "-p"},
-	{ID: "pfs.top-users-by-lock-latency", Fail: pfsFail{ID: "pfs.top-users-by-lock-latency-query-failed"}, Title: "Top 5 users by lock latency", From: "sys.x$user_summary_by_statement_latency",
+	{ID: "pfs.top-users-by-lock-latency", Fail: pfsFail{ID: "pfs.top-users-by-lock-latency-query-failed"}, Title: "Top 5 user names by lock latency", From: "sys.x$user_summary_by_statement_latency",
 		Q: "select user, lock_latency from sys.x$user_summary_by_statement_latency order by lock_latency desc LIMIT 5", Cols: "-p"},
-	{ID: "pfs.top-users-by-full-scans", Fail: pfsFail{ID: "pfs.top-users-by-full-scans-query-failed"}, Title: "Top 5 users by full scans", From: "sys.x$user_summary_by_statement_latency",
+	{ID: "pfs.top-users-by-full-scans", Fail: pfsFail{ID: "pfs.top-users-by-full-scans-query-failed"}, Title: "Top 5 user names by full scans", From: "sys.x$user_summary_by_statement_latency",
 		Q: "select user, full_scans from sys.x$user_summary_by_statement_latency order by full_scans desc LIMIT 5", Cols: "--"},
-	{ID: "pfs.top-users-by-rows-sent", Fail: pfsFail{ID: "pfs.top-users-by-rows-sent-query-failed"}, Title: "Top 5 users by rows sent", From: "sys.x$user_summary_by_statement_latency",
+	{ID: "pfs.top-users-by-rows-sent", Fail: pfsFail{ID: "pfs.top-users-by-rows-sent-query-failed"}, Title: "Top 5 user names by rows sent", From: "sys.x$user_summary_by_statement_latency",
 		Q: "select user, rows_sent from sys.x$user_summary_by_statement_latency order by rows_sent desc LIMIT 5", Cols: "--"},
-	{ID: "pfs.top-users-by-rows-modified", Fail: pfsFail{ID: "pfs.top-users-by-rows-modified-query-failed"}, Title: "Top 5 users by rows modified", From: "sys.x$user_summary_by_statement_latency",
+	{ID: "pfs.top-users-by-rows-modified", Fail: pfsFail{ID: "pfs.top-users-by-rows-modified-query-failed"}, Title: "Top 5 user names by rows modified", From: "sys.x$user_summary_by_statement_latency",
 		Q: "select user, rows_affected from sys.x$user_summary_by_statement_latency order by rows_affected desc LIMIT 5", Cols: "--"},
-	{ID: "pfs.top-users-by-io", Fail: pfsFail{ID: "pfs.top-users-by-io-query-failed"}, Title: "Top 5 users by file IO", From: "sys.x$user_summary",
+	{ID: "pfs.top-users-by-io", Fail: pfsFail{ID: "pfs.top-users-by-io-query-failed"}, Title: "Top 5 user names by file IO", From: "sys.x$user_summary",
 		Q: "select user, file_ios from sys.x$user_summary order by file_ios desc LIMIT 5", Cols: "--"},
-	{ID: "pfs.top-users-by-io-latency", Fail: pfsFail{ID: "pfs.top-users-by-io-latency-query-failed"}, Title: "Top 5 users by file IO latency", From: "sys.x$user_summary",
+	{ID: "pfs.top-users-by-io-latency", Fail: pfsFail{ID: "pfs.top-users-by-io-latency-query-failed"}, Title: "Top 5 user names by file IO latency", From: "sys.x$user_summary",
 		Q: "select user, file_io_latency from sys.x$user_summary order by file_io_latency desc LIMIT 5", Cols: "-p"},
 
 	{ID: "pfs.top-hosts-by-connections", Fail: pfsFail{ID: "pfs.top-hosts-by-connections-query-failed"}, Title: "Top 5 hosts by connections", From: "sys.x$host_summary",
@@ -167,11 +167,11 @@ var pfsBlocksIO = []pfsBlock{
 	{ID: "pfs.top-indexes-by-select-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-select-latency-query-failed"}, Title: "Top 15 indexes by read latency", From: "sys.x$schema_index_statistics",
 		Q: "select table_schema, table_name,index_name, select_latency from sys.x$schema_index_statistics WHERE " + pfsFilterTS + " ORDER BY select_latency DESC LIMIT 15", Cols: "---p"},
 	// perl: the Perl titles this block "Top 15 most modified indexes" like the one before it.
-	{ID: "pfs.top-indexes-by-insert-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-insert-latency-query-failed"}, Title: "Top 15 indexes by insert latency", From: "sys.x$schema_index_statistics",
+	{ID: "pfs.top-indexes-by-insert-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-insert-latency-query-failed"}, Title: "Top 15 indexes by INSERT latency", From: "sys.x$schema_index_statistics",
 		Q: "select table_schema, table_name,index_name, insert_latency from sys.x$schema_index_statistics WHERE " + pfsFilterTS + " ORDER BY insert_latency DESC LIMIT 15", Cols: "---p"},
-	{ID: "pfs.top-indexes-by-update-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-update-latency-query-failed"}, Title: "Top 15 indexes by update latency", From: "sys.x$schema_index_statistics",
+	{ID: "pfs.top-indexes-by-update-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-update-latency-query-failed"}, Title: "Top 15 indexes by UPDATE latency", From: "sys.x$schema_index_statistics",
 		Q: "select table_schema, table_name,index_name, update_latency from sys.x$schema_index_statistics WHERE " + pfsFilterTS + " ORDER BY update_latency DESC LIMIT 15", Cols: "---p"},
-	{ID: "pfs.top-indexes-by-delete-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-delete-latency-query-failed"}, Title: "Top 15 indexes by delete latency", From: "sys.x$schema_index_statistics",
+	{ID: "pfs.top-indexes-by-delete-latency", Fail: pfsFail{ID: "pfs.top-indexes-by-delete-latency-query-failed"}, Title: "Top 15 indexes by DELETE latency", From: "sys.x$schema_index_statistics",
 		Q: "select table_schema, table_name,index_name, delete_latency from sys.x$schema_index_statistics WHERE " + pfsFilterTS + " ORDER BY delete_latency DESC LIMIT 15", Cols: "---p"},
 
 	{ID: "pfs.top-tables-by-rows-read", Fail: pfsFail{ID: "pfs.top-tables-by-rows-read-query-failed"}, Title: "Top 15 most read tables", From: "sys.x$schema_table_statistics",
@@ -180,11 +180,11 @@ var pfsBlocksIO = []pfsBlock{
 		Q: "select table_schema, table_name, rows_inserted+rows_updated+rows_deleted AS changes from sys.x$schema_table_statistics WHERE " + pfsFilterTS + " ORDER BY rows_inserted+rows_updated+rows_deleted DESC LIMIT 15", Cols: "---"},
 	{ID: "pfs.top-tables-by-fetch-latency", Fail: pfsFail{ID: "pfs.top-tables-by-fetch-latency-query-failed"}, Title: "Top 15 tables by read latency", From: "sys.x$schema_table_statistics",
 		Q: "select table_schema, table_name, fetch_latency from sys.x$schema_table_statistics WHERE " + pfsFilterTS + " ORDER BY fetch_latency DESC LIMIT 15", Cols: "--p"},
-	{ID: "pfs.top-tables-by-insert-latency", Fail: pfsFail{ID: "pfs.top-tables-by-insert-latency-query-failed"}, Title: "Top 15 tables by insert latency", From: "sys.x$schema_table_statistics",
+	{ID: "pfs.top-tables-by-insert-latency", Fail: pfsFail{ID: "pfs.top-tables-by-insert-latency-query-failed"}, Title: "Top 15 tables by INSERT latency", From: "sys.x$schema_table_statistics",
 		Q: "select table_schema, table_name, insert_latency from sys.x$schema_table_statistics WHERE " + pfsFilterTS + " ORDER BY insert_latency DESC LIMIT 15", Cols: "--p"},
-	{ID: "pfs.top-tables-by-update-latency", Fail: pfsFail{ID: "pfs.top-tables-by-update-latency-query-failed"}, Title: "Top 15 tables by update latency", From: "sys.x$schema_table_statistics",
+	{ID: "pfs.top-tables-by-update-latency", Fail: pfsFail{ID: "pfs.top-tables-by-update-latency-query-failed"}, Title: "Top 15 tables by UPDATE latency", From: "sys.x$schema_table_statistics",
 		Q: "select table_schema, table_name, update_latency from sys.x$schema_table_statistics WHERE " + pfsFilterTS + " ORDER BY update_latency DESC LIMIT 15", Cols: "--p"},
-	{ID: "pfs.top-tables-by-delete-latency", Fail: pfsFail{ID: "pfs.top-tables-by-delete-latency-query-failed"}, Title: "Top 15 tables by delete latency", From: "sys.x$schema_table_statistics",
+	{ID: "pfs.top-tables-by-delete-latency", Fail: pfsFail{ID: "pfs.top-tables-by-delete-latency-query-failed"}, Title: "Top 15 tables by DELETE latency", From: "sys.x$schema_table_statistics",
 		Q: "select table_schema, table_name, delete_latency from sys.x$schema_table_statistics WHERE " + pfsFilterTS + " ORDER BY delete_latency DESC LIMIT 15", Cols: "--p"},
 }
 
@@ -278,7 +278,7 @@ func (PFSCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		out = append(out, mytuner.Advice{ID: "pfs.performance-schema-off", Level: mytuner.Warn, Section: pfsSection,
 			Title:   "Performance schema off",
 			Message: "performance_schema is OFF, so the server keeps no statement, wait or IO statistics.",
-			Detail:  "Set performance_schema=ON in the server configuration and restart the server. The performance schema gives the diagnostics and observability that the sys schema reports need.",
+			Detail:  "Set performance_schema=ON in the server configuration. Then restart the server. The performance schema gives the diagnostics and observability that the sys schema reports need.",
 			DocRef:  doc})
 	case "ON":
 		out = append(out, mytuner.Advice{ID: "pfs.performance-schema-on", Level: mytuner.Info, Section: pfsSection,
@@ -447,10 +447,10 @@ func pfsUnusedIndexes(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 	rows := make([]string, 0, len(r.Rows))
 	for _, row := range r.Rows {
-		rows = append(rows, fmt.Sprintf("%s.%s (%s): ALTER TABLE %s.%s DROP INDEX %s;", row[0], row[1], row[2],
+		rows = append(rows, fmt.Sprintf("%s.%s (%s): ALTER TABLE %s.%s DROP INDEX %s", row[0], row[1], row[2],
 			my.QuoteIdent(row[0]), my.QuoteIdent(row[1]), my.QuoteIdent(row[2])))
 	}
-	lead := fmt.Sprintf("Review these indexes and drop the ones no query needs. The counters start at the last restart (uptime %s), so make sure that time covers a full workload cycle, including monthly or batch jobs, before you drop one.", p.pfsUptime())
+	lead := fmt.Sprintf("Review these indexes. Drop the indexes that no query needs. The counters start at the last restart (uptime %s). Before you drop an index, make sure that this time covers a full workload cycle. The cycle includes the monthly or batch jobs.", p.pfsUptime())
 	return []mytuner.Advice{{ID: "pfs.unused-indexes", Level: mytuner.Warn, Section: pfsSection,
 		Title:   "Unused indexes",
 		Message: fmt.Sprintf("sys.schema_unused_indexes lists %d index(es) that no query used since the server started.", len(rows)),
@@ -468,12 +468,12 @@ func pfsRedundantIndexes(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 	rows := make([]string, 0, len(r.Rows))
 	for _, row := range r.Rows {
-		rows = append(rows, fmt.Sprintf("%s.%s (%s) is redundant of %s: %s;", row[0], row[1], row[2], row[3], row[4]))
+		rows = append(rows, fmt.Sprintf("%s.%s (%s) is redundant with %s: %s", row[0], row[1], row[2], row[3], row[4]))
 	}
 	return []mytuner.Advice{{ID: "pfs.redundant-indexes", Level: mytuner.Warn, Section: pfsSection,
 		Title:   "Redundant indexes",
 		Message: fmt.Sprintf("sys.schema_redundant_indexes lists %d index(es) that another index of the same table already covers.", len(rows)),
-		Detail:  pfsDetail("Each redundant index slows down writes and uses memory and disk. Check the list and drop the redundant index with the statement shown.", rows),
+		Detail:  pfsDetail("Each redundant index makes writes slower and uses memory and disk. Check the list. Drop each redundant index with the statement in the list.", rows),
 		DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/sys-schema-redundant-indexes.html"}}
 }
 
@@ -491,7 +491,7 @@ func pfsFullScanTables(ctx context.Context, p *Probe) []mytuner.Advice {
 	return []mytuner.Advice{{ID: "pfs.full-scan-tables", Level: mytuner.Todo, Section: pfsSection,
 		Title:   "Tables read with full table scans",
 		Message: fmt.Sprintf("sys.x$schema_tables_with_full_table_scans lists %d table(s) that queries read in full.", len(rows)),
-		Detail:  pfsDetail("Find the queries that scan these tables (see the queries with full table scans) and add indexes on the columns they filter or join on. Columns: schema | table | rows scanned | scan latency.", rows),
+		Detail:  pfsDetail("Find the queries that scan these tables (see the queries with full table scans). Add indexes on the columns that these queries use to filter or join. Columns: schema | table | rows scanned | scan latency.", rows),
 		DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/sys-schema-tables-with-full-table-scans.html"}}
 }
 
@@ -510,6 +510,6 @@ func pfsErrorStatements(ctx context.Context, p *Probe) []mytuner.Advice {
 	return []mytuner.Advice{{ID: "pfs.error-statements", Level: mytuner.Todo, Section: pfsSection,
 		Title:   "Statements with errors or warnings",
 		Message: fmt.Sprintf("sys.x$statements_with_errors_or_warnings lists %d statement digest(s) that raised errors or warnings.", len(rows)),
-		Detail:  pfsDetail("Check these statements in the application: a statement that fails or warns on every run wastes work and may hide a bug. Columns: query | last seen.", rows),
+		Detail:  pfsDetail("Check these statements in the application. A statement that fails or warns on every run wastes work and may hide a bug. Columns: query | last seen.", rows),
 		DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/sys-statements-with-errors-or-warnings.html"}}
 }

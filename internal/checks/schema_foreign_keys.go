@@ -70,7 +70,7 @@ func (ForeignKeysCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		out = append(out, mytuner.Advice{ID: "foreign_keys.on-delete-cascade", Level: mytuner.Info, Section: section,
 			Title:   "ON DELETE CASCADE",
 			Message: fmt.Sprintf("%d foreign keys use ON DELETE CASCADE.", len(casc)),
-			Detail:  schemaDetail("A delete on the parent row deletes the child rows too. Make sure this is intended.", l), DocRef: schemaDocFK})
+			Detail:  schemaDetail("A DELETE on the parent row also removes the child rows. Make sure that this is the intended behavior.", l), DocRef: schemaDocFK})
 	}
 
 	// Type mismatch between the column and the referenced column.
@@ -96,7 +96,7 @@ func (ForeignKeysCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	if len(out) == 0 && !failed {
 		out = append(out, mytuner.Advice{ID: "foreign_keys.no-issues", Level: mytuner.OK, Section: section,
-			Title: "Foreign keys", Message: "No foreign key issues found."})
+			Title: "Foreign keys", Message: "mytuner found no foreign key issues."})
 	}
 	return out
 }
