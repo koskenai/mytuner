@@ -6,10 +6,10 @@ mytuner is a Go port of MySQLTuner-perl 2.9.4:
   Copyright (C) 2006-2026 Major Hayden <major@mhtx.net>
   Copyright (C) 2015-2026 Jean-Marie Renouard <jmrenouard@gmail.com>
   and the MySQLTuner-perl contributors.
-  Licensed under the GNU General Public License, version 3 or (at your option) any later version.
+  License: GNU General Public License, version 3 or (at your option) any later version.
 
 The checks, thresholds and recommendations in internal/checks come from MySQLTuner-perl.
-mytuner is a derivative work and is distributed under the same license, GPL-3.0-or-later.
+mytuner is a derivative work. Kosken distributes it under the same license, GPL-3.0-or-later.
 See LICENSE.
 
 The report framework (levels, finding IDs, grade, output formats, diff) comes from pgtuner:

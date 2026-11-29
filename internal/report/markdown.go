@@ -21,6 +21,20 @@ func mdEscape(s string) string {
 // grade, and summary, then one table per Section in first-seen order. Detail and
 // DocRef follow the table. Per-database titles carry a "[db]" prefix, as in the terminal report.
 func WriteMarkdown(w io.Writer, r *mytuner.Report) error {
+	return WriteMarkdownVersion(w, r, "")
+}
+
+// WriteMarkdownVersion is WriteMarkdown with the tool version in the footer.
+func WriteMarkdownVersion(w io.Writer, r *mytuner.Report, version string) (err error) {
+	defer func() {
+		if err == nil {
+			v := ""
+			if version != "" {
+				v = " " + version
+			}
+			_, err = fmt.Fprintf(w, "\n---\n\nMade with [mytuner](https://github.com/koskenai/mytuner)%s by [Kosken](%s).\n", v, BrandURL)
+		}
+	}()
 	if _, err := fmt.Fprintf(w, "# MySQL Tuning Report, server %s\n\n", r.ServerVersion); err != nil {
 		return err
 	}

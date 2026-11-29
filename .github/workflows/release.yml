@@ -1,33 +1,67 @@
 name: Release
 
+# A release runs only when someone starts it: Actions > Release > Run workflow, or
+#   gh workflow run release.yml -f version=1.2.3
+# A push or a merge does not start it. The version follows Semantic Versioning 2.0.0.
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, for example 1.0.0, 1.1.0 or 2.0.0-rc.1"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
-      - name: Check the tag is a semantic version
+      - name: Check the version
         run: |
-          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if ! [[ "${GITHUB_REF_NAME}" =~ $semver ]]; then
-            echo "::error::${GITHUB_REF_NAME} is not a semantic version such as v1.2.3 or v1.2.3-rc.1"
+          set -euo pipefail
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if ! [[ "$VERSION" =~ $semver ]]; then
+            echo "::error::$VERSION is not a semantic version such as 1.2.3 or 1.2.3-rc.1"
             exit 1
           fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Start the release from the main branch, not $GITHUB_REF"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::The tag v$VERSION exists. Use a new version."
+            exit 1
+          fi
+          last=$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -1 || true)
+          if [ -n "$last" ] && [[ "$VERSION" != *-* ]] && [ "$(printf '%s\n%s\n' "${last#v}" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            echo "::error::$VERSION is not above the last release $last"
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
 
       - name: Build binaries
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             GOOS="${t%/*}"; GOARCH="${t#*/}"
@@ -37,9 +71,9 @@ jobs:
               go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$out" ./cmd/mytuner
             base="mytuner_${VERSION}_${GOOS}_${GOARCH}"
             if [ "$GOOS" = "windows" ]; then
-              zip -q "dist/${base}.zip" "$out"
+              zip -q "dist/${base}.zip" "$out" LICENSE NOTICE README.md
             else
-              tar -czf "dist/${base}.tar.gz" "$out"
+              tar -czf "dist/${base}.tar.gz" "$out" LICENSE NOTICE README.md
             fi
             rm -f "$out"
           done
@@ -49,7 +83,6 @@ jobs:
           set -euo pipefail
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3
           export PATH="$(go env GOPATH)/bin:$PATH"
-          VERSION="${GITHUB_REF_NAME#v}"
           for arch in amd64 arm64; do
             ./packaging/build.sh "$VERSION" "$arch" "deb rpm"
           done
@@ -61,6 +94,6 @@ jobs:
           set -euo pipefail
           ( cd dist && sha256sum * > SHA256SUMS )
           flags=()
-          # A version with a hyphen, such as v1.2.3-rc.1, is a prerelease.
-          [[ "${GITHUB_REF_NAME}" == *-* ]] && flags+=(--prerelease)
-          gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --title "mytuner ${GITHUB_REF_NAME}" "${flags[@]}"
+          # A version with a hyphen, such as 1.2.3-rc.1, is a prerelease.
+          [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --generate-notes --title "mytuner $VERSION" "${flags[@]}"

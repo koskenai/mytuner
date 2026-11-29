@@ -23,6 +23,8 @@ const (
 	ansiBlue    = "\033[34m"
 	ansiMagenta = "\033[35m"
 	ansiCyan    = "\033[36m"
+	// ansiKosken is the Kosken brand color #e7a07a in 24-bit color.
+	ansiKosken = "\033[38;2;231;160;122m"
 )
 
 // TerminalOptions controls WriteTerminalOptions.
@@ -133,30 +135,50 @@ func writeBanner(w io.Writer, r *mytuner.Report, version string) error {
 		text   string
 		styles []string
 	}
-	segs := []seg{{"mytuner", []string{ansiBold, ansiCyan}}}
+	brand := []seg{{"≋ ", []string{ansiKosken}}, {"mytuner", []string{ansiBold, ansiKosken}}}
 	if version != "" {
-		segs = append(segs, seg{" " + version, []string{ansiDim}})
+		brand = append(brand, seg{" " + version, []string{ansiDim}})
 	}
-	segs = append(segs, seg{"   ", nil}, seg{r.ServerVersion, []string{ansiBold}})
+	brand = append(brand, seg{"   by Kosken · ", []string{ansiDim}}, seg{BrandURL, []string{ansiKosken}})
+
+	server := []seg{{"  ", nil}, {r.ServerVersion, []string{ansiBold}}}
 	if r.Topology != nil && r.Topology.Role != "" && r.Topology.Role != "unknown" {
-		segs = append(segs, seg{"  " + strings.ReplaceAll(r.Topology.Role, "_", " "), []string{ansiDim}})
+		server = append(server, seg{"  " + strings.ReplaceAll(r.Topology.Role, "_", " "), []string{ansiDim}})
 	}
 	grade := r.Grade()
-	segs = append(segs, seg{"   Grade ", nil}, seg{grade, gradeStyle(grade)})
+	server = append(server, seg{"   Grade ", nil}, seg{grade, gradeStyle(grade)})
 
+	lines := [][]seg{brand, server}
 	width := 0
-	var line strings.Builder
-	for _, s := range segs {
-		width += utf8.RuneCountInString(s.text)
-		line.WriteString(paint(true, s.text, s.styles...))
+	for _, l := range lines {
+		n := 0
+		for _, s := range l {
+			n += utf8.RuneCountInString(s.text)
+		}
+		width = max(width, n)
 	}
 	border := func(l, m, rr string) string {
 		return paint(true, l+strings.Repeat(m, width+2)+rr, ansiDim)
 	}
 	edge := paint(true, "│", ansiDim)
-	_, err := fmt.Fprintf(w, "%s\n%s %s %s\n%s\n\n", border("╭", "─", "╮"), edge, line.String(), edge, border("╰", "─", "╯"))
+	var b strings.Builder
+	b.WriteString(border("╭", "─", "╮") + "\n")
+	for _, l := range lines {
+		n := 0
+		b.WriteString(edge + " ")
+		for _, s := range l {
+			n += utf8.RuneCountInString(s.text)
+			b.WriteString(paint(true, s.text, s.styles...))
+		}
+		b.WriteString(strings.Repeat(" ", width-n) + " " + edge + "\n")
+	}
+	b.WriteString(border("╰", "─", "╯") + "\n\n")
+	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+// BrandURL is the Kosken site, shown in the banner, the version line and the reports.
+const BrandURL = "https://kosken.ai"
 
 // levelName is the heading of a severity group.
 func levelName(l mytuner.Level) string {
@@ -204,7 +226,7 @@ func WriteTerminalOptions(w io.Writer, r *mytuner.Report, o TerminalOptions) err
 		if err := writeBanner(w, r, o.Version); err != nil {
 			return err
 		}
-	} else if _, err := fmt.Fprintf(w, "MySQL Tuning Report, server %s\n\n", r.ServerVersion); err != nil {
+	} else if _, err := fmt.Fprintf(w, "mytuner%s by Kosken, %s\nMySQL Tuning Report, server %s\n\n", prefixSpace(o.Version), BrandURL, r.ServerVersion); err != nil {
 		return err
 	}
 
@@ -304,4 +326,11 @@ func WriteTerminalOptions(w io.Writer, r *mytuner.Report, o TerminalOptions) err
 // stays under its label.
 func indentLines(s string, n int) string {
 	return strings.ReplaceAll(strings.TrimRight(s, "\n"), "\n", "\n"+strings.Repeat(" ", n))
+}
+
+func prefixSpace(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " " + s
 }

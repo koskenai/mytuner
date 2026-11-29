@@ -1,24 +1,38 @@
-# mytuner
+<p align="center">
+  <a href="https://kosken.ai"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+    <img alt="mytuner: tuning advice for MySQL, MariaDB and Percona Server. By Kosken, kosken.ai" src=".github/assets/banner-light.svg" width="100%">
+  </picture></a>
+</p>
 
-mytuner is a command-line advisor for MySQL, MariaDB and Percona Server. You point it at a running server. It reads the variables, the status counters, the schema and the performance_schema, runs 32 checks and tells you what to change and why.
+<p align="center">
+  <a href="https://github.com/koskenai/mytuner/releases"><img alt="Release" src="https://img.shields.io/github/v/release/koskenai/mytuner?sort=semver&color=b04a22"></a>
+  <a href="https://github.com/koskenai/mytuner/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/koskenai/mytuner/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-2a231c"></a>
+  <a href="https://kosken.ai"><img alt="Made by Kosken" src="https://img.shields.io/badge/made%20by-Kosken-e7a07a"></a>
+</p>
 
-mytuner is a Go port of [MySQLTuner-perl](https://github.com/major/MySQLTuner-perl) 2.9.4 by Major Hayden, Jean-Marie Renouard and the MySQLTuner contributors. The checks, thresholds and recommendations come from MySQLTuner. The report format (levels, stable IDs, grade, JSON, diff) is the one of [pgtuner](https://github.com/koskenai/pgtuner). The name is different so it is not confused with the Perl script.
+mytuner is a command-line advisor for MySQL, MariaDB and Percona Server. You point it at a running server. It reads the variables, the status counters, the schema and the performance_schema. Then it runs 32 checks and tells you what to change and why.
+
+mytuner is a Go port of [MySQLTuner-perl](https://github.com/major/MySQLTuner-perl) 2.9.4 by Major Hayden, Jean-Marie Renouard and the MySQLTuner contributors. The checks, thresholds and recommendations come from MySQLTuner. The report format (levels, stable IDs, grade, JSON, diff) comes from [pgtuner](https://github.com/koskenai/pgtuner). The name is different, so that nobody confuses it with the Perl script.
 
 - **One binary.** No Perl, no mysql client, no shell commands. It talks to the server over the MySQL protocol and reads local files only when you ask for host checks.
-- **Findings with a reason.** Each finding has a severity (`ok`, `info`, `todo`, `warn`, `bad`), names the variable and its value, and says what to change, with a link to the MySQL or MariaDB documentation.
+- **Findings with a reason.** Each finding has a severity: `ok`, `info`, `todo`, `warn` or `bad`. It names the variable and its value and says what to change. It links to the MySQL or MariaDB documentation.
 - **A grade.** The MySQLTuner health score (performance 40 points, security 30, resilience 30) and a letter from A to F.
 - **Made for pipelines.** Every finding has a stable ID. You can ignore findings, set the level that fails a build, and compare two reports. Output is terminal text, JSON, CSV or Markdown.
-- **Safe on production.** The session is `READ ONLY`, each query has a time limit (`max_execution_time` on MySQL, `max_statement_time` on MariaDB) and `lock_wait_timeout` is 5 seconds. mytuner never changes a setting.
+- **Read-only.** The session is `READ ONLY`. Each query has a time limit: `max_execution_time` on MySQL, `max_statement_time` on MariaDB. `lock_wait_timeout` is 5 seconds. mytuner never changes a setting.
 
 ## Install
 
-Build it. You need Go 1.25 or later:
+Download a binary, a `.deb` or a `.rpm` from the [releases page](https://github.com/koskenai/mytuner/releases). Each release has a `SHA256SUMS` file.
+
+You can also build it. You need Go 1.25 or later:
 
 ```bash
 go install github.com/koskenai/mytuner/cmd/mytuner@latest
 ```
 
-The user needs `SELECT`, `PROCESS`, `SHOW DATABASES` and `REPLICATION CLIENT`, and `SELECT` on `mysql`, `performance_schema` and `sys`. Without a privilege the matching check reports `unknown` and the rest of the report still works.
+The user needs `SELECT`, `PROCESS`, `SHOW DATABASES` and `REPLICATION CLIENT`. It also needs `SELECT` on `mysql`, `performance_schema` and `sys`. When a privilege is missing, the matching check reports `unknown`. The other checks still run.
 
 ## Quick start
 
@@ -34,7 +48,7 @@ A remote server:
 MYSQL_PWD=secret mytuner -host db.example.com -user tuner -forcemem 32G
 ```
 
-Or with a defaults file, so the password is not on the command line or in the environment:
+A defaults file keeps the password off the command line and out of the environment:
 
 ```bash
 mytuner -defaults-file /etc/mytuner/prod.cnf
@@ -70,7 +84,11 @@ password = secret
 | `-diff` | | Compare two JSON reports: `mytuner -diff old.json new.json` |
 | `-list-checks`, `-list-rules`, `-version` | | Print and exit |
 
-Exit codes: `0` analysis finished with no finding at the `-fail-on` level, `1` at least one such finding, `2` mytuner failed (bad flag, no connection).
+Exit codes:
+
+- `0`: the analysis finished with no finding at the `-fail-on` level.
+- `1`: at least one finding is at the `-fail-on` level or worse.
+- `2`: mytuner failed, for example a bad flag or no connection.
 
 ## What it checks
 
@@ -89,14 +107,78 @@ Exit codes: `0` analysis finished with no finding at the `-fail-on` level, `1` a
 | `query_cache`, `anti_patterns`, `aria`, `tokudb`, `xtradb` | MariaDB query cache, query anti-patterns, MariaDB engines |
 | `galera`, `replication`, `workload` | Galera cluster, replication (GTID, semi-sync, parallel applier, lag, Group Replication), workload profile and wait bottlenecks |
 
-Not ported from MySQLTuner: the HTML, CSV and YAML dumps, the version update and CVE download, sysbench and historical comparison files, auto-fix SQL snippets, the SSH and container transports, and Windows. Where the Perl had a bug, the Go code fixes it and has a `// perl:` comment that says what differs.
+mytuner does not port these MySQLTuner parts:
+
+- the HTML, CSV and YAML dumps
+- the version update and the CVE download
+- sysbench and the historical comparison files
+- the auto-fix SQL snippets
+- the SSH and container transports
+- Windows
+
+Where the Perl had a bug, the Go code fixes it. A `// perl:` comment next to the fix says what is different.
 
 ## Levels and grade
 
-`ok` the setting is fine, `info` information or a low-priority suggestion, `todo` an improvement to schedule, `warn` a suboptimal setting, `bad` a risk to data, availability or security, `unknown` a check could not finish.
+| Level | Meaning |
+|-------|---------|
+| `ok` | The setting is good. |
+| `info` | Information, or a suggestion with low priority. |
+| `todo` | An improvement to schedule. |
+| `warn` | A setting that is not optimal. |
+| `bad` | A risk to data, availability or security. |
+| `unknown` | A check could not finish. |
 
-The grade comes from the MySQLTuner health score: buffer pool hit rate, temporary tables on disk, thread cache and connection use (40 points), the security findings (30 points, 5 less for each), replication health, redo log sizing and schema modeling (30 points). A is 90 or more, B 80, C 70, D 60, F below 60. The JSON report has the score and its parts in `score` and `health`.
+The grade comes from the MySQLTuner health score. The score has three parts:
+
+- Performance, 40 points: buffer pool hit rate, temporary tables on disk, thread cache and connection use.
+- Security, 30 points: each security finding removes 5 points. A security check that could not run also removes 5 points.
+- Resilience, 30 points: replication health, redo log size and schema modeling.
+
+A is 90 or more, B is 80 or more, C is 70 or more, D is 60 or more, and F is below 60. The JSON report gives the score in `score` and its parts in `health`.
+
+## Versions
+
+mytuner follows [Semantic Versioning 2.0.0](https://semver.org). The first release is 1.0.0. The public surface is the command-line flags, the exit codes, the JSON and CSV fields, the finding IDs and the Go API in `pkg/`.
+
+- A patch release (1.0.1) fixes bugs. It does not change the public surface.
+- A minor release (1.1.0) adds checks, findings or flags. Existing ones keep their meaning.
+- A major release (2.0.0) removes or changes a part of the public surface.
+
+`mytuner -version` prints the version, the commit, the Go version and the platform:
+
+```
+mytuner 1.0.0 (commit 864cb3d, go1.27.4, linux/amd64)
+by Kosken, https://kosken.ai
+```
+
+A build from a checkout, or from a commit without a tag, prints `dev`. `go install github.com/koskenai/mytuner/cmd/mytuner@v1.0.0` prints the module version.
+
+### Releases
+
+A release starts only by hand. A push or a merge does not start it. Start it from the main branch in Actions, Release, Run workflow, or with the GitHub CLI:
+
+```bash
+gh workflow run release.yml -R koskenai/mytuner -f version=1.0.0
+```
+
+The workflow does these steps:
+
+1. It checks that the version is a semantic version, that the tag does not exist, and that the version is above the last release.
+2. It runs gofmt, go vet and the tests.
+3. It builds binaries for Linux, macOS and Windows, plus `.deb` and `.rpm` packages.
+4. It writes a `SHA256SUMS` file and publishes the GitHub release with the tag `v<version>`.
+
+A version with a hyphen, such as `1.2.0-rc.1`, becomes a prerelease.
 
 ## License
 
-GPL-3.0-or-later, because mytuner is a derivative work of MySQLTuner-perl. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The license is GPL-3.0-or-later, because mytuner is a derivative work of MySQLTuner-perl. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Kosken
+
+mytuner is one of the open source tools of [Kosken](https://kosken.ai), autonomous on-call for Linux fleets.
+
+- Questions and ideas: [Kosken Community](https://github.com/koskenai/community/discussions).
+- Bugs in mytuner: the [issues](https://github.com/koskenai/mytuner/issues) of this repository.
+- Security problems: see [SECURITY.md](https://github.com/koskenai/.github/blob/main/SECURITY.md). Do not open a public issue.

@@ -44,7 +44,8 @@ func TestWriteTerminalPlain(t *testing.T) {
 		t.Fatalf("WriteTerminal: %v", err)
 	}
 
-	const want = `MySQL Tuning Report, server MySQL 8.4.3
+	const want = `mytuner by Kosken, https://kosken.ai
+MySQL Tuning Report, server MySQL 8.4.3
 
 === memory ===
   [warn]  shared_buffers low: shared_buffers is below 25% of RAM.
@@ -163,8 +164,8 @@ func TestBannerBoxIsRectangular(t *testing.T) {
 	}
 	ansi := regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	lines := strings.Split(strings.TrimRight(ansi.ReplaceAllString(buf.String(), ""), "\n"), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("want 3 box lines, got %d:\n%s", len(lines), buf.String())
+	if len(lines) != 4 {
+		t.Fatalf("want 4 box lines, got %d:\n%s", len(lines), buf.String())
 	}
 	w := utf8.RuneCountInString(lines[0])
 	for _, l := range lines {

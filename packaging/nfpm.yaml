@@ -4,6 +4,7 @@ platform: linux
 version: ${PKG_VERSION}
 section: admin
 priority: optional
+vendor: Kosken
 maintainer: Alberto Ferrer <albertof@barrahome.org>
 homepage: https://github.com/koskenai/mytuner
 license: GPL-3.0-or-later

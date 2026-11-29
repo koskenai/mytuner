@@ -60,6 +60,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	listChecks := fs.Bool("list-checks", false, "print the check names and exit")
 	listRules := fs.Bool("list-rules", false, "print the finding IDs that -ignore accepts and exit")
 
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "mytuner %s: tuning advice for MySQL, MariaDB and Percona Server.\nby Kosken, https://kosken.ai\n\nUsage: mytuner [flags]\n       mytuner -diff old.json new.json\n\nFlags:\n", ver)
+		fs.PrintDefaults()
+	}
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
 		return 2
@@ -202,7 +206,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	case "markdown":
-		if err := report.WriteMarkdown(stdout, rep); err != nil {
+		if err := report.WriteMarkdownVersion(stdout, rep, ver); err != nil {
 			fmt.Fprintf(stderr, "mytuner: write Markdown: %v\n", err)
 			return 2
 		}
