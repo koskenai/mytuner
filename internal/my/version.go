@@ -18,6 +18,8 @@ type Version struct {
 	Percona bool
 }
 
+var otherProduct = regexp.MustCompile(`mysql|percona|oracle|aurora`)
+
 var versionNum = regexp.MustCompile(`^(\d+)(?:\.(\d+))?(?:\.(\d+))?`)
 
 // ParseVersion reads VERSION() and version_comment. MariaDB before 11 behind a
@@ -33,6 +35,11 @@ func ParseVersion(raw, comment string) Version {
 	low := strings.ToLower(raw + " " + comment)
 	v.MariaDB = strings.Contains(low, "mariadb")
 	v.Percona = strings.Contains(low, "percona")
+	// The last test of is_mariadb: a build without a product name in VERSION() or
+	// version_comment is MariaDB when its major version is 10 to 25.
+	if !v.MariaDB && !otherProduct.MatchString(low) {
+		v.MariaDB = v.Major >= 10 && v.Major < 26
+	}
 	return v
 }
 
