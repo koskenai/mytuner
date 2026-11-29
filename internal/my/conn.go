@@ -4,6 +4,8 @@ package my
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -36,7 +38,8 @@ type Conn struct {
 	Version Version
 	// Target is a printable name of the server: host:port or the socket path. It has no password.
 	Target string
-	// Local is true when the connection goes through a Unix socket or to localhost.
+	// Local is true when the connection goes through a Unix socket or to localhost and the
+	// server host name or data directory is on this host.
 	Local bool
 }
 
@@ -82,7 +85,13 @@ func Config(o Options) (*mysql.Config, error) {
 	if p, ok := os.LookupEnv("MYSQL_PWD"); ok && cfg.Passwd == "" {
 		cfg.Passwd = p
 	}
-	host, socket := pick(o.Host, "host"), pick(o.Socket, "socket")
+	host := pick(o.Host, "host")
+	// The socket of the defaults file applies only to a local server, as in the mysql client.
+	// An explicit -port without -host or -socket asks for TCP, so the file socket does not apply.
+	socket := o.Socket
+	if socket == "" && (host == "" || host == "localhost") && !(o.Port != 0 && o.Host == "") {
+		socket = d["socket"]
+	}
 	port := o.Port
 	if port == 0 {
 		port, _ = strconv.Atoi(d["port"])
@@ -95,6 +104,8 @@ func Config(o Options) (*mysql.Config, error) {
 		cfg.Net, cfg.Addr = "unix", socket
 	case host != "" && host != "localhost":
 		cfg.Net, cfg.Addr = "tcp", fmt.Sprintf("%s:%d", host, port)
+	case o.Port != 0:
+		cfg.Net, cfg.Addr = "tcp", fmt.Sprintf("127.0.0.1:%d", port)
 	default:
 		for _, s := range defaultSockets {
 			if fi, err := os.Stat(s); err == nil && fi.Mode()&os.ModeSocket != 0 {
@@ -106,11 +117,14 @@ func Config(o Options) (*mysql.Config, error) {
 			cfg.Net, cfg.Addr = "tcp", fmt.Sprintf("127.0.0.1:%d", port)
 		}
 	}
+	if err := configTLS(cfg, d, host); err != nil {
+		return nil, err
+	}
 	return cfg, nil
 }
 
 // ReadDefaults reads the [client], [mysql] and [mytuner] sections of a my.cnf style file.
-// Later sections win. Quotes around a value are removed.
+// Later sections win. optionValue reads each value as the mysql client does.
 func ReadDefaults(path string) (map[string]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -135,11 +149,7 @@ func ReadDefaults(path string) (map[string]string, error) {
 		}
 		k, v, _ := strings.Cut(l, "=")
 		k = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(k)), "-", "_")
-		v = strings.TrimSpace(v)
-		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-			v = v[1 : len(v)-1]
-		}
-		out[k] = v
+		out[k] = optionValue(v)
 	}
 	return out, sc.Err()
 }
@@ -160,10 +170,12 @@ func Connect(ctx context.Context, o Options) (*Conn, error) {
 	}
 	cfg.AllowNativePasswords = true
 	cfg.InterpolateParams = true
-	db, err := sql.Open("mysql", cfg.FormatDSN())
+	// NewConnector keeps cfg.TLS, which a DSN text cannot carry.
+	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
 		return nil, err
 	}
+	db := sql.OpenDB(connector)
 	db.SetMaxOpenConns(1)
 	c, err := db.Conn(ctx)
 	if err != nil {
@@ -176,13 +188,21 @@ func Connect(ctx context.Context, o Options) (*Conn, error) {
 		return nil, err
 	}
 	cn := &Conn{db: db, c: c, Target: cfg.Addr}
-	cn.Local = cfg.Net == "unix" || strings.HasPrefix(cfg.Addr, "127.0.0.1:") || strings.HasPrefix(cfg.Addr, "localhost:") || strings.HasPrefix(cfg.Addr, "[::1]:")
+	loopback := cfg.Net == "unix" || strings.HasPrefix(cfg.Addr, "127.0.0.1:") || strings.HasPrefix(cfg.Addr, "localhost:") || strings.HasPrefix(cfg.Addr, "[::1]:")
 	var raw, comment string
 	if err := c.QueryRowContext(ctx, "SELECT VERSION(), @@version_comment").Scan(&raw, &comment); err != nil {
 		cn.Close()
 		return nil, fmt.Errorf("read version: %w", err)
 	}
 	cn.Version = ParseVersion(raw, comment)
+	// A loopback address can also be an SSH tunnel or a container port. The server is on
+	// this host only when its host name or its data directory is here too.
+	if loopback {
+		var hostname, datadir sql.NullString
+		if err := c.QueryRowContext(ctx, "SELECT @@hostname, @@datadir").Scan(&hostname, &datadir); err == nil {
+			cn.Local = sameHost(hostname.String, datadir.String)
+		}
+	}
 	// Best effort: a hosted service or an old server may refuse one of these.
 	_, _ = c.ExecContext(ctx, "SET SESSION TRANSACTION READ ONLY")
 	_, _ = c.ExecContext(ctx, "SET SESSION lock_wait_timeout = 5")
@@ -332,3 +352,134 @@ func QuoteLiteral(s string) string {
 
 // QuoteIdent quotes an identifier with backticks.
 func QuoteIdent(s string) string { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
+
+// optionValue reads one option value of a my.cnf style file as the mysql client does.
+// A quoted value ends at the closing quote. An unquoted value ends at the first '#',
+// which starts a comment. The escape sequences \b \t \n \r \\ and \s are decoded. A
+// backslash before any other character stays in the value.
+func optionValue(v string) string {
+	v = strings.TrimSpace(v)
+	quoted := len(v) > 0 && (v[0] == '"' || v[0] == '\'')
+	var b strings.Builder
+	start := 0
+	if quoted {
+		start = 1
+	}
+	for i := start; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case quoted && c == v[0]:
+			return b.String()
+		case !quoted && c == '#':
+			return strings.TrimSpace(b.String())
+		case c == '\\' && i+1 < len(v):
+			i++
+			switch v[i] {
+			case 'b':
+				b.WriteByte('\b')
+			case 't':
+				b.WriteByte('\t')
+			case 'n':
+				b.WriteByte('\n')
+			case 'r':
+				b.WriteByte('\r')
+			case 's':
+				b.WriteByte(' ')
+			case '\\':
+				b.WriteByte('\\')
+			default:
+				b.WriteByte('\\')
+				b.WriteByte(v[i])
+			}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	if quoted {
+		// No closing quote: keep the text as written, as before.
+		return v
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// configTLS sets the TLS mode of a connection built from the flags and the defaults file.
+// The default is the driver mode "preferred": TLS when the server offers it, else plain
+// text. ssl-mode and ssl-ca of the defaults file change it as in the mysql client. A Unix
+// socket gets TLS only when ssl-mode asks for it.
+func configTLS(cfg *mysql.Config, d map[string]string, host string) error {
+	mode := strings.ToUpper(strings.TrimSpace(d["ssl_mode"]))
+	ca := d["ssl_ca"]
+	if _, skip := d["skip_ssl"]; skip && mode == "" {
+		mode = "DISABLED"
+	}
+	if mode == "" && ca != "" {
+		mode = "VERIFY_CA"
+	}
+	var pool *x509.CertPool
+	if ca != "" && (mode == "VERIFY_CA" || mode == "VERIFY_IDENTITY") {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return fmt.Errorf("ssl-ca: %w", err)
+		}
+		pool = x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return fmt.Errorf("ssl-ca: %s holds no PEM certificate", ca)
+		}
+	}
+	switch mode {
+	case "", "PREFERRED":
+		if cfg.Net == "tcp" {
+			cfg.TLSConfig = "preferred"
+		}
+	case "DISABLED":
+		cfg.TLSConfig = "false"
+	case "REQUIRED":
+		cfg.TLS = &tls.Config{InsecureSkipVerify: true}
+	case "VERIFY_CA":
+		if pool == nil {
+			return errors.New("ssl-mode VERIFY_CA needs ssl-ca")
+		}
+		// Check the chain against the CA, but not the host name.
+		cfg.TLS = &tls.Config{InsecureSkipVerify: true, VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("the server sent no certificate")
+			}
+			certs := make([]*x509.Certificate, 0, len(raw))
+			for _, r := range raw {
+				c, err := x509.ParseCertificate(r)
+				if err != nil {
+					return err
+				}
+				certs = append(certs, c)
+			}
+			inter := x509.NewCertPool()
+			for _, c := range certs[1:] {
+				inter.AddCert(c)
+			}
+			_, err := certs[0].Verify(x509.VerifyOptions{Roots: pool, Intermediates: inter})
+			return err
+		}}
+	case "VERIFY_IDENTITY":
+		name := host
+		if name == "" {
+			name = "localhost"
+		}
+		cfg.TLS = &tls.Config{RootCAs: pool, ServerName: name}
+	default:
+		return fmt.Errorf("ssl-mode: invalid value %q (use DISABLED, PREFERRED, REQUIRED, VERIFY_CA or VERIFY_IDENTITY)", d["ssl_mode"])
+	}
+	return nil
+}
+
+// sameHost reports whether the server runs on this host: its @@hostname is the host
+// name of this machine, or its @@datadir is a directory here.
+func sameHost(serverHost, datadir string) bool {
+	if h, err := os.Hostname(); err == nil && serverHost != "" && strings.EqualFold(h, serverHost) {
+		return true
+	}
+	if datadir == "" {
+		return false
+	}
+	fi, err := os.Stat(datadir)
+	return err == nil && fi.IsDir()
+}
