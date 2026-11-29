@@ -28,7 +28,7 @@ const (
 // System databases left out of the schema-aware sys queries, as in the Perl.
 const (
 	// The statement lists leave out the catalog queries, which are mostly mytuner's own.
-	pfsFilterDB = "(db IS NULL OR db NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) AND query NOT LIKE '%information\\_schema%' AND query NOT LIKE '%performance\\_schema%' AND query NOT LIKE '%`sys`%' AND query NOT LIKE 'SHOW %'"
+	pfsFilterDB = "(db IS NULL OR db NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) AND query NOT LIKE '%information\\_schema%' AND query NOT LIKE '%performance\\_schema%' AND query NOT LIKE '%`sys`%' AND query NOT LIKE 'SHOW %' AND query NOT LIKE '%`mysql` .%'"
 	pfsFilterTS = "(table_schema IS NULL OR table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys'))"
 	pfsFilterOS = "(object_schema IS NULL OR object_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys'))"
 )

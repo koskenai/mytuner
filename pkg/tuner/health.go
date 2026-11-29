@@ -41,10 +41,16 @@ func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int)
 	var sec, modeling int
 	logs := false
 	for _, a := range advice {
+		check, _, _ := strings.Cut(a.ID, ".")
+		// A security check that could not read the accounts or TLS state cannot vouch for
+		// them: it costs the same as a finding, so a user without privileges does not get an A.
+		if a.Level == mytuner.Unknown && (check == "security" || check == "ssl") {
+			sec++
+			continue
+		}
 		if a.Level != mytuner.Warn && a.Level != mytuner.Bad && a.Level != mytuner.Todo {
 			continue
 		}
-		check, _, _ := strings.Cut(a.ID, ".")
 		switch check {
 		case "security", "ssl":
 			if a.Level != mytuner.Todo {
