@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
 )
 
 func TestSplitList(t *testing.T) {
@@ -45,14 +43,14 @@ func TestRunListChecksAndRules(t *testing.T) {
 	if code := run([]string{"-list-checks"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if !strings.Contains(out.String(), "topology\n") || !strings.Contains(out.String(), "autovacuum_settings\n") {
+	if !strings.Contains(out.String(), "version\n") {
 		t.Errorf("-list-checks = %q", out.String())
 	}
 	out.Reset()
 	if code := run([]string{"-list-rules"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if !strings.Contains(out.String(), "wal.") || !strings.Contains(out.String(), "analysis.database-failed") {
+	if !strings.Contains(out.String(), "analysis.check-panicked") {
 		t.Errorf("-list-rules is missing known IDs")
 	}
 }
@@ -106,36 +104,16 @@ func TestRunDiff(t *testing.T) {
 	}
 }
 
-func TestBuildDSNSocketAndIPv6(t *testing.T) {
-	cases := []struct {
-		name               string
-		user, host, dbname string
-		port               int
-		want               string
-	}{
-		{"socket directory", "postgres", "/var/run/postgresql", "mydb", 5432, "host=/var/run/postgresql port=5432 user=postgres dbname=mydb"},
-		{"socket without port", "", "/tmp", "", 0, "host=/tmp"},
-		{"socket path with a space", "", "/tmp/my sockets", "", 5432, "host='/tmp/my sockets' port=5432"},
-		{"ipv6 host", "alice", "::1", "mydb", 5432, "postgres://alice@[::1]:5432/mydb"},
+func TestParseMem(t *testing.T) {
+	cases := map[string]uint64{"": 0, "16G": 16 << 30, "512M": 512 << 20, "2048": 2048 << 20, "1t": 1 << 40}
+	for in, want := range cases {
+		got, err := parseMem(in)
+		if err != nil || got != want {
+			t.Errorf("parseMem(%q) = %d, %v; want %d", in, got, err, want)
+		}
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := buildDSN(c.user, c.host, c.port, c.dbname)
-			if got != c.want {
-				t.Fatalf("buildDSN = %q, want %q", got, c.want)
-			}
-			cfg, err := pgx.ParseConfig(got)
-			if err != nil {
-				t.Fatalf("pgx cannot parse %q: %v", got, err)
-			}
-			if c.host == "::1" {
-				if cfg.Host != "::1" || cfg.Port != 5432 {
-					t.Errorf("host %q port %d", cfg.Host, cfg.Port)
-				}
-			} else if cfg.Host != c.host {
-				t.Errorf("host = %q, want %q", cfg.Host, c.host)
-			}
-		})
+	if _, err := parseMem("lots"); err == nil {
+		t.Error("parseMem(lots) gave no error")
 	}
 }
 

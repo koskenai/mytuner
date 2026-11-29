@@ -26,7 +26,7 @@ func TestWriteJSON(t *testing.T) {
 			Message: "SSL is enabled.",
 		},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 
 	var buf bytes.Buffer
 	if err := WriteJSON(&buf, rep); err != nil {
@@ -34,7 +34,7 @@ func TestWriteJSON(t *testing.T) {
 	}
 
 	const want = `{
-  "server_version": "16.2",
+  "server_version": "MySQL 8.4.3",
   "advice": [
     {
       "id": "memory.shared-buffers-low",

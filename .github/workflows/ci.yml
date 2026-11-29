@@ -23,26 +23,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: ["14", "15", "16", "17", "18"]
+        image: ["mysql:8.0", "mysql:8.4", "mariadb:10.11", "mariadb:11.4", "mariadb:11.8"]
     services:
-      postgres:
-        image: postgres:${{ matrix.pg }}-alpine
+      db:
+        image: ${{ matrix.image }}
         env:
-          POSTGRES_USER: pgtuner
-          POSTGRES_PASSWORD: pgtuner
-          POSTGRES_DB: pgtuner
+          MYSQL_ROOT_PASSWORD: mytuner
+          MARIADB_ROOT_PASSWORD: mytuner
         ports:
-          - 5432:5432
+          - 3306:3306
         options: >-
-          --health-cmd "pg_isready -U pgtuner"
+          --health-cmd "mysqladmin ping -uroot -pmytuner || mariadb-admin ping -uroot -pmytuner"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 20
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test -tags integration ./...
-        env:
-          PGTUNER_TEST_DSN: postgres://pgtuner:pgtuner@localhost:5432/pgtuner
+      # A full run against a real server: it must finish, and no check may stop with an internal error.
+      - run: |
+          go run ./cmd/mytuner -dsn 'root:mytuner@tcp(127.0.0.1:3306)/' -format json -fail-on none > report.json
+          ! grep -q '"analysis.check-panicked"' report.json

@@ -34,7 +34,7 @@ func makeTestReport() *mytuner.Report {
 			Message: "work_mem is at default.",
 		},
 	}
-	return mytuner.NewReport("16.2", advice)
+	return mytuner.NewReport("MySQL 8.4.3", advice)
 }
 
 func TestWriteTerminalPlain(t *testing.T) {
@@ -44,7 +44,7 @@ func TestWriteTerminalPlain(t *testing.T) {
 		t.Fatalf("WriteTerminal: %v", err)
 	}
 
-	const want = `PostgreSQL Tuning Report, server 16.2
+	const want = `MySQL Tuning Report, server MySQL 8.4.3
 
 === memory ===
   [warn]  shared_buffers low: shared_buffers is below 25% of RAM.
@@ -68,7 +68,7 @@ func TestWriteTerminalSeveritySort(t *testing.T) {
 		{Level: mytuner.Bad, Section: "wal", Title: "fsync off", Message: "dangerous"},
 		{Level: mytuner.Info, Section: "memory", Title: "work_mem", Message: "default"},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 	var buf bytes.Buffer
 	if err := WriteTerminal(&buf, rep, false, true); err != nil {
 		t.Fatalf("WriteTerminal: %v", err)
@@ -88,7 +88,7 @@ func TestWriteTerminalSeveritySortDedupesSection(t *testing.T) {
 		{Level: mytuner.Bad, Section: "wal", Title: "full_page_writes off", Message: "dangerous"},
 		{Level: mytuner.Info, Section: "memory", Title: "work_mem", Message: "default"},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 	var buf bytes.Buffer
 	if err := WriteTerminal(&buf, rep, false, true); err != nil {
 		t.Fatalf("WriteTerminal: %v", err)
@@ -140,13 +140,13 @@ func TestWriteTerminalPlainHasNoANSI(t *testing.T) {
 
 func TestWriteTerminalColorBanner(t *testing.T) {
 	rep := makeTestReport()
-	rep.Topology = &mytuner.Topology{Role: "cascading_standby"}
+	rep.Topology = &mytuner.Topology{Role: "source_replica"}
 	var buf bytes.Buffer
 	if err := WriteTerminalOptions(&buf, rep, TerminalOptions{Color: true, Version: "0.1.0"}); err != nil {
 		t.Fatal(err)
 	}
 	got := buf.String()
-	for _, want := range []string{"mytuner", "0.1.0", "MySQL 8.4.3", "cascading standby", "Grade ", "╭", "╯"} {
+	for _, want := range []string{"mytuner", "0.1.0", "MySQL 8.4.3", "source replica", "Grade ", "╭", "╯"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("banner missing %q:\n%s", want, got)
 		}
@@ -190,7 +190,7 @@ func TestWriteTerminalSeverityGroupsAndIgnored(t *testing.T) {
 		{Level: mytuner.Warn, Section: "memory", Title: "work_mem", Message: "z"},
 		{Level: mytuner.Info, Section: "memory", Title: "huge pages", Message: "w"},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 	rep.Ignored = 3
 	var buf bytes.Buffer
 	if err := WriteTerminal(&buf, rep, false, true); err != nil {
@@ -240,7 +240,7 @@ func TestWriteDiff(t *testing.T) {
 }
 
 func TestWriteTerminalShowIDs(t *testing.T) {
-	rep := mytuner.NewReport("16.2", []mytuner.Advice{
+	rep := mytuner.NewReport("MySQL 8.4.3", []mytuner.Advice{
 		{ID: "memory.shared-buffers-low", Level: mytuner.Warn, Section: "memory", Title: "shared_buffers low", Message: "m", Detail: "d"},
 	})
 	var with, without bytes.Buffer

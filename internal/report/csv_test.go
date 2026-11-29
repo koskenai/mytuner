@@ -34,7 +34,7 @@ func TestWriteCSV(t *testing.T) {
 			Message: "SSL is enabled.",
 		},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 
 	var buf bytes.Buffer
 	if err := WriteCSV(&buf, rep); err != nil {

@@ -32,7 +32,7 @@ func TestWriteMarkdown(t *testing.T) {
 			Database: "appdb",
 		},
 	}
-	rep := mytuner.NewReport("16.2", advice)
+	rep := mytuner.NewReport("MySQL 8.4.3", advice)
 
 	var buf bytes.Buffer
 	if err := WriteMarkdown(&buf, rep); err != nil {
@@ -41,7 +41,7 @@ func TestWriteMarkdown(t *testing.T) {
 	got := buf.String()
 
 	checks := []string{
-		"# PostgreSQL Tuning Report, server 16.2",
+		"# MySQL Tuning Report, server MySQL 8.4.3",
 		"**Grade: A**",
 		"Summary: 1 ok · 1 info · 0 todo · 1 warn · 0 bad · 0 unknown",
 		"### memory",
