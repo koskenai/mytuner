@@ -78,8 +78,8 @@ Exit codes: `0` analysis finished with no finding at the `-fail-on` level, `1` a
 |-------|-----------------|
 | `version` | Supported release (LTS or short-term), 64-bit build |
 | `engines` | Enabled engines, data per engine, fragmented tables, auto-increment use |
-| `system` | Host: memory, swap, swappiness, kernel settings, file systems, open ports (needs `-os-inspect`) |
-| `logs` | Error log size, warnings, crashes, restarts (from `performance_schema.error_log`, or the file with `-os-inspect`) |
+| `system` | Host: RAM, swap, swappiness, kernel limits (aio, nr_open, sunrpc), CPUs, disk space and inodes, memory of other processes (needs `-os-inspect`) |
+| `logs` | Error log size, errors, warnings, out of memory, corruption, semaphore waits, restarts (from `performance_schema.error_log`, or the file with `-os-inspect`) |
 | `databases`, `tables`, `table_structures`, `indexes`, `schema_objects` | Schema: engines and collations per database, tables without primary key, column types, unused or redundant indexes |
 | `naming`, `foreign_keys`, `modeling` | Schema modeling: naming conventions, foreign keys without an index, data types, MySQL 8 modeling advice, migration risks |
 | `security`, `ssl`, `plugins` | Accounts without password or host restriction, weak authentication plugins, weak passwords (hashes compared on the server), TLS settings, certificates, active plugins |
