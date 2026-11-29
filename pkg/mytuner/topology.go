@@ -24,10 +24,10 @@ type Topology struct {
 
 // Node is one end of a replication connection.
 type Node struct {
-	Host      string `json:"host,omitempty"`
-	Port      int    `json:"port,omitempty"`
-	ServerID  string `json:"server_id,omitempty"`
-	IORunning string `json:"io_running,omitempty"`  // upstream only: Yes, No or Connecting
+	Host       string `json:"host,omitempty"`
+	Port       int    `json:"port,omitempty"`
+	ServerID   string `json:"server_id,omitempty"`
+	IORunning  string `json:"io_running,omitempty"`  // upstream only: Yes, No or Connecting
 	SQLRunning string `json:"sql_running,omitempty"` // upstream only
 	// LagSeconds is Seconds_Behind_Source. Nil when the server reports NULL.
 	LagSeconds *int64 `json:"lag_seconds,omitempty"`
