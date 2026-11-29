@@ -53,8 +53,23 @@ type Probe struct {
 	// Verbose adds the inventory lists (the top-N blocks of performance_schema and sys).
 	Verbose bool
 
+	// SecRec counts the items that MySQLTuner-perl pushes to @secrec for an advice ID. The
+	// health score reads it. The security and ssl checks fill it with secrec.
+	SecRec map[string]int
+
 	Now         time.Time // when zero, checks use time.Now()
 	SchemaLimit int       // 0 = no cap on the rows the schema checks read
+}
+
+// secrec records that the advice id stands for n items of @secrec.
+func (p *Probe) secrec(id string, n int) {
+	if n <= 0 {
+		return
+	}
+	if p.SecRec == nil {
+		p.SecRec = map[string]int{}
+	}
+	p.SecRec[id] += n
 }
 
 func (p *Probe) now() time.Time {

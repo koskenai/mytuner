@@ -9,8 +9,10 @@ import (
 )
 
 // healthScore ports calculate_health_score of MySQLTuner-perl: performance 40 points,
-// security 30, resilience 30. The Perl counts its recommendation lists (@secrec, @adjvars,
-// @modeling); here the same lists are the Warn, Bad and Todo findings of those checks.
+// security 30, resilience 30. The Perl counts the items of its recommendation lists
+// (@secrec, @adjvars, @modeling). For security, the checks record in p.SecRec how many
+// @secrec items each advice ID stands for, for example one per account in a list. For
+// @adjvars and @modeling, the Warn, Bad and Todo findings of those checks stand in.
 func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int) {
 	d := map[string]int{}
 	band := func(key string, ok bool, v float64, hi, mid float64, lower bool) {
@@ -40,6 +42,7 @@ func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int)
 
 	var sec, modeling int
 	logs := false
+	secSeen := map[string]bool{}
 	for _, a := range advice {
 		check, _, _ := strings.Cut(a.ID, ".")
 		// A security check that could not read the accounts or TLS state cannot vouch for
@@ -53,8 +56,10 @@ func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int)
 		}
 		switch check {
 		case "security", "ssl":
-			if a.Level != mytuner.Todo {
-				sec++
+			// p.SecRec has the total of an ID, so an ID that shows twice counts once.
+			if !secSeen[a.ID] {
+				secSeen[a.ID] = true
+				sec += p.SecRec[a.ID]
 			}
 		case "naming", "foreign_keys", "modeling", "table_structures":
 			modeling++

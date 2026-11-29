@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -44,6 +45,9 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	} else if len(r.Rows) > 0 && len(r.Rows[0]) > 1 {
 		c := strings.TrimSpace(r.Rows[0][1])
 		if c == "" || c == "NULL" || c == "0" {
+			// perl: badprint and an item of @secrec. The session of mytuner is not the TLS
+			// state of the server, which the next advice rates, so this is Info and does not
+			// count in the health score.
 			add(mytuner.Advice{ID: "ssl.session-unencrypted", Level: mytuner.Info, Title: "Connection not encrypted",
 				Message: "The connection of mytuner to the server is not encrypted.",
 				Detail:  "Use TLS for all connections to the server."})
@@ -57,6 +61,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	st := securityTLSStatus(ctx, p)
 	switch st {
 	case 0:
+		p.secrec("ssl.server-ssl-disabled", 2) // perl: check_security_2_0 pushes it too
 		add(mytuner.Advice{ID: "ssl.server-ssl-disabled", Level: mytuner.Bad, Title: "TLS disabled on the server",
 			Message: "The server does not support TLS. Every connection is in clear text.",
 			Detail:  "Enable TLS on the server (see have_ssl).", DocRef: p.docVar("have_ssl")})
@@ -67,6 +72,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	if p.VHas("require_secure_transport") {
 		if p.V("require_secure_transport") == "OFF" {
+			p.secrec("ssl.require-secure-transport-off", 1)
 			add(mytuner.Advice{ID: "ssl.require-secure-transport-off", Level: mytuner.Warn, Title: "Unencrypted connections allowed",
 				Message: "require_secure_transport is OFF, so clients may connect without TLS.",
 				Detail:  "Set require_secure_transport = ON to force TLS on every connection.", DocRef: p.docVar("require_secure_transport")})
@@ -89,11 +95,13 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		modern := regexp.MustCompile(`TLSv1\.[23]`).MatchString(tv)
 		if old {
+			p.secrec("ssl.tls-insecure-versions", 1)
 			add(mytuner.Advice{ID: "ssl.tls-insecure-versions", Level: mytuner.Warn, Title: "Insecure TLS versions",
 				Message: fmt.Sprintf("tls_version is %s, which includes TLSv1.0 or TLSv1.1.", tv),
 				Detail:  "Disable TLSv1.0 and TLSv1.1: tls_version = 'TLSv1.2,TLSv1.3'.", DocRef: p.docVar("tls_version")})
 		}
 		if !modern {
+			p.secrec("ssl.tls-no-modern-version", 1)
 			add(mytuner.Advice{ID: "ssl.tls-no-modern-version", Level: mytuner.Warn, Title: "No modern TLS version",
 				Message: fmt.Sprintf("tls_version is %s, which has neither TLSv1.2 nor TLSv1.3.", dash(tv)),
 				Detail:  "Enable TLSv1.2 or TLSv1.3.", DocRef: p.docVar("tls_version")})
@@ -115,6 +123,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 	}
 	if weak := sslWeakCiphers(haveSSL, p.V("ssl_cipher")); len(weak) > 0 {
+		p.secrec("ssl.weak-ciphers", 1)
 		add(mytuner.Advice{ID: "ssl.weak-ciphers", Level: mytuner.Warn, Title: "Weak TLS ciphers",
 			Message: fmt.Sprintf("ssl_cipher allows weak or vulnerable ciphers: %s.", strings.Join(weak, ", ")),
 			Detail:  "Set ssl_cipher to strong AEAD/GCM ciphers, for example ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256.",
@@ -128,6 +137,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			add(mytuner.Advice{ID: "ssl.mariadb-zero-config-tls", Level: mytuner.OK, Title: "Zero-configuration TLS",
 				Message: "TLS is active without ssl_cert or ssl_key: MariaDB zero-configuration TLS is in use."})
 		} else {
+			p.secrec("ssl.no-certificates", 1)
 			add(mytuner.Advice{ID: "ssl.no-certificates", Level: mytuner.Warn, Title: "No TLS certificate",
 				Message: "ssl_cert and ssl_key are empty, so no TLS certificate is configured.",
 				Detail:  "Configure ssl_cert, ssl_key and ssl_ca to enable encrypted connections.", DocRef: p.docVar("ssl_cert")})
@@ -207,7 +217,7 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 			}
 			inDatadir = strings.HasPrefix(absP, absDD) || strings.HasPrefix(path, filepath.Clean(dd))
 		}
-		data, err := os.ReadFile(path)
+		data, err := sslReadCertFile(path)
 		if err != nil {
 			missing := os.IsNotExist(err)
 			what := "is not readable"
@@ -256,10 +266,12 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 		// perl: days_left is int((expire - now) / 86400), so a certificate that expired less
 		// than a day ago counted as valid with 0 days left. It is expired here.
 		case left < 0:
+			p.secrec("ssl.certificate-expired", 1)
 			add(mytuner.Advice{ID: "ssl.certificate-expired", Level: mytuner.Bad, Title: c.desc + " expired",
 				Message: fmt.Sprintf("%s %s expired on %s (%d days ago).", c.desc, path, when, int(math.Ceil(-left))),
 				Detail:  fmt.Sprintf("Renew the expired %s: %s.", strings.ToLower(c.desc), path), DocRef: p.docVar(c.v)})
 		case days < 30:
+			p.secrec("ssl.certificate-expires-soon", 1)
 			add(mytuner.Advice{ID: "ssl.certificate-expires-soon", Level: mytuner.Warn, Title: c.desc + " expires soon",
 				Message: fmt.Sprintf("%s %s expires on %s (%d days left).", c.desc, path, when, days),
 				Detail:  fmt.Sprintf("Renew the %s soon: %s.", strings.ToLower(c.desc), path), DocRef: p.docVar(c.v)})
@@ -271,9 +283,43 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 	return out
 }
 
+// sslMaxCertFile is the largest certificate file that sslReadCertFile reads.
+const sslMaxCertFile = 1 << 20
+
+// sslReadCertFile reads a certificate file. The path comes from the server, so the file
+// must be a regular file of at most 1 MiB.
+func sslReadCertFile(path string) ([]byte, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, sslMaxCertFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > sslMaxCertFile {
+		return nil, fmt.Errorf("%s is larger than 1 MiB", path)
+	}
+	return data, nil
+}
+
 // sslRemoteUsers is check_remote_user_ssl.
 func sslRemoteUsers(ctx context.Context, p *Probe) []mytuner.Advice {
 	const s = sslSection
+	// perl: warns about the remote accounts also when require_secure_transport is ON, which
+	// forces TLS on every TCP connection.
+	if on(p.V("require_secure_transport")) {
+		return []mytuner.Advice{{ID: "ssl.remote-users-ssl-required", Level: mytuner.OK, Section: s, Title: "Remote accounts require TLS",
+			Message: "require_secure_transport is ON, so every remote account must use TLS."}}
+	}
 	var q string
 	if p.MariaDB() && p.GE(10, 4, 0) {
 		// perl: Perl tests JSON_VALUE(Priv, '$.ssl_type') = '', but MariaDB stores ssl_type as
@@ -290,6 +336,11 @@ func sslRemoteUsers(ctx context.Context, p *Probe) []mytuner.Advice {
 		if hasRole {
 			extra = " AND IS_ROLE = 'N'"
 		}
+		// perl: MySQL 8.0 stores a role as a locked account, often with host '%'. A locked
+		// account cannot log in, so it is left out.
+		if !p.MariaDB() && p.GE(8, 0, 0) {
+			extra += " AND account_locked = 'N'"
+		}
 		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)) FROM mysql.user WHERE host NOT IN ('localhost', '127.0.0.1', '::1') AND (ssl_type = 'NONE' OR ssl_type = '')" + extra
 	}
 	users, err := p.Lines(ctx, q)
@@ -298,6 +349,7 @@ func sslRemoteUsers(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 	if len(users) > 0 {
 		users = securitySorted(users)
+		p.secrec("ssl.remote-users-without-ssl", 1)
 		return []mytuner.Advice{{ID: "ssl.remote-users-without-ssl", Level: mytuner.Warn, Section: s, Title: "Remote accounts without TLS",
 			Message: fmt.Sprintf("%d account(s) can connect remotely without TLS: %s.", len(users), securityList(users)),
 			Detail:  "Require TLS for remote accounts: ALTER USER ... REQUIRE SSL."}}

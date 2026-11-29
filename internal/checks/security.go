@@ -74,7 +74,10 @@ func securityPasswordColumn(ctx context.Context, p *Probe) (string, error) {
 	}
 	switch {
 	case auth != "" && pass != "":
-		return "IF(plugin='mysql_native_password', " + my.QuoteIdent(auth) + ", " + my.QuoteIdent(pass) + ")", nil
+		// perl: IF(plugin='mysql_native_password', authentication_string, Password). MySQL 5.6
+		// and MariaDB before 10.4 keep the hash of a native account in Password with an
+		// empty authentication_string, so every such account looked like it had no password.
+		return "COALESCE(NULLIF(" + my.QuoteIdent(auth) + ", ''), " + my.QuoteIdent(pass) + ")", nil
 	case auth != "":
 		return my.QuoteIdent(auth), nil
 	case pass != "":
@@ -136,8 +139,15 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 				Message: fmt.Sprintf("mysql.user holds %d role(s).", len(roles)), Detail: securityList(roles)})
 		}
 	} else if err == nil {
-		add(mytuner.Advice{ID: "security.no-role-column", Level: mytuner.OK, Title: "No role accounts",
-			Message: "mysql.user has no IS_ROLE column, so no account is a role."})
+		if !p.MariaDB() && p.GE(8, 0, 0) {
+			// perl: goodprint "No Role user detected". MySQL 8.0 stores a role as a locked
+			// account in mysql.user, so the missing column does not tell.
+			add(mytuner.Advice{ID: "security.no-role-column", Level: mytuner.Info, Title: "Roles are accounts",
+				Message: "mysql.user has no IS_ROLE column. MySQL 8.0 and later store a role as a locked account."})
+		} else {
+			add(mytuner.Advice{ID: "security.no-role-column", Level: mytuner.OK, Title: "No role accounts",
+				Message: "mysql.user has no IS_ROLE column, so no account is a role."})
+		}
 	}
 
 	// Anonymous accounts.
@@ -151,6 +161,7 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 		for _, a := range anon {
 			drops = append(drops, "DROP USER "+a+";")
 		}
+		p.secrec("security.anonymous-accounts", 1)
 		add(mytuner.Advice{ID: "security.anonymous-accounts", Level: mytuner.Bad, Title: "Anonymous accounts",
 			Message: fmt.Sprintf("There are %d anonymous accounts: %s. Anyone can log in with them.", len(anon), securityList(anon)),
 			Detail:  "Remove the anonymous accounts: " + securityList(drops)})
@@ -188,6 +199,7 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 		out = append(out, queryFailed("security.empty-password-query-failed", s, "the accounts without a password", err))
 	case len(empty) > 0:
 		empty = securitySorted(empty)
+		p.secrec("security.empty-password", len(empty)) // one item per account
 		add(mytuner.Advice{ID: "security.empty-password", Level: mytuner.Bad, Title: "Accounts without a password",
 			Message: fmt.Sprintf("%d account(s) have no password: %s.", len(empty), securityList(empty)),
 			Detail:  fmt.Sprintf("Set a secure password for each, for example ALTER USER %s IDENTIFIED BY 'secure_password';", empty[0])})
@@ -206,8 +218,9 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 	}
 
-	// Password equal to the user name (MySQL before 8.0, where PASSWORD() exists).
-	if !p.GE(8, 0, 0) {
+	// Password equal to the user name (MySQL before 8.0 and MariaDB, where PASSWORD() exists).
+	// perl: the gate is !mysql_version_ge(8), so MariaDB 10.x and 11.x never ran the test.
+	if p.MariaDB() || !p.GE(8, 0, 0) {
 		q := "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)) FROM mysql.user WHERE user != '' AND (CAST(" + passCol + " as Binary) = PASSWORD(user) OR CAST(" + passCol + " as Binary) = PASSWORD(UPPER(user)) OR CAST(" + passCol + " as Binary) = PASSWORD(CONCAT(UPPER(LEFT(User, 1)), SUBSTRING(User, 2, LENGTH(User)))))"
 		same, err := p.Lines(ctx, q)
 		if err != nil {
@@ -222,7 +235,15 @@ func securityAccounts(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	// Accounts that any host can use.
 	if !p.LocalOnly {
-		wild, err := p.Lines(ctx, "SELECT CONCAT(QUOTE(user), '@', host) FROM mysql.user WHERE HOST='%'")
+		// perl: MySQL 8.0 stores a role as a locked account with host '%', so the locked
+		// accounts are left out there.
+		wq := "SELECT CONCAT(QUOTE(user), '@', host) FROM mysql.user WHERE HOST='%'"
+		if !p.MariaDB() && p.GE(8, 0, 0) {
+			wq += " AND account_locked = 'N'"
+		} else if hasRole {
+			wq += " AND IS_ROLE = 'N'"
+		}
+		wild, err := p.Lines(ctx, wq)
 		if err != nil {
 			out = append(out, queryFailed("security.wildcard-host-query-failed", s, "the accounts with host '%'", err))
 		} else if len(wild) > 0 {
@@ -301,6 +322,22 @@ func securityDictionary(ctx context.Context, p *Probe, passCol string) []mytuner
 	if err != nil {
 		return []mytuner.Advice{queryFailed("security.weak-password-query-failed", s, "the password hashes compared with the basic password list", err)}
 	}
+	// Only a mysql_native_password hash ('*' and 40 hex digits) can be compared.
+	var cq string
+	if p.MariaDB() && p.GE(10, 4, 0) {
+		cq = "SELECT COUNT(*) FROM mysql.global_priv WHERE user != '' AND UPPER(JSON_VALUE(Priv, '$.authentication_string')) REGEXP '^[*][0-9A-F]{40}$'"
+	} else {
+		cq = "SELECT COUNT(*) FROM mysql.user WHERE user != '' AND UPPER(" + passCol + ") REGEXP '^[*][0-9A-F]{40}$'"
+	}
+	testable, err := p.One(ctx, cq)
+	if err != nil {
+		return []mytuner.Advice{queryFailed("security.weak-password-query-failed", s, "the accounts with a mysql_native_password hash", err)}
+	}
+	if len(weak) == 0 && num(testable) == 0 {
+		return []mytuner.Advice{{ID: "security.weak-password-not-tested", Level: mytuner.Info, Section: s, Title: "Basic password list not tested",
+			Message: "No account has a mysql_native_password hash, so no password was compared with the basic password list.",
+			Detail:  "Accounts with salted plugins such as caching_sha2_password or ed25519 cannot be tested without logging in, and are not tested."}}
+	}
 	if len(weak) > 0 {
 		weak = securitySorted(weak)
 		return []mytuner.Advice{{ID: "security.weak-password", Level: mytuner.Bad, Section: s, Title: "Passwords from the basic list",
@@ -308,7 +345,7 @@ func securityDictionary(ctx context.Context, p *Probe, passCol string) []mytuner
 			Detail:  "Set a secure password for each of these accounts."}}
 	}
 	return []mytuner.Advice{{ID: "security.no-weak-password", Level: mytuner.OK, Section: s, Title: "No password from the basic list",
-		Message: fmt.Sprintf("No mysql_native_password account uses one of the %d passwords of the basic list.", n),
+		Message: fmt.Sprintf("No mysql_native_password account (%.0f tested) uses one of the %d passwords of the basic list.", num(testable), n),
 		Detail:  "Accounts with salted plugins such as caching_sha2_password or ed25519 cannot be tested without logging in, and are not tested."}}
 }
 
@@ -316,10 +353,18 @@ func securityDictionary(ctx context.Context, p *Probe, passCol string) []mytuner
 func securityAuthPlugins(ctx context.Context, p *Probe) []mytuner.Advice {
 	const s = securitySection
 	var q string
+	// perl: also reads the roles. A MariaDB role has no plugin, which made it a weak account.
 	if p.MariaDB() && p.GE(10, 4, 0) {
-		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), JSON_VALUE(Priv, '$.plugin') FROM mysql.global_priv WHERE user != ''"
+		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), JSON_VALUE(Priv, '$.plugin') FROM mysql.global_priv WHERE user != '' AND COALESCE(JSON_VALUE(Priv, '$.is_role'), '') NOT IN ('true', '1')"
 	} else {
 		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), plugin FROM mysql.user WHERE user != ''"
+		hasRole, err := securityHasRoleColumn(ctx, p)
+		if err != nil {
+			return []mytuner.Advice{queryFailed("security.auth-plugins-query-failed", s, "the IS_ROLE column of mysql.user", err)}
+		}
+		if hasRole {
+			q += " AND IS_ROLE = 'N'"
+		}
 	}
 	rows, err := p.Lines(ctx, q)
 	if err != nil {
@@ -337,9 +382,13 @@ func securityAuthPlugins(ctx context.Context, p *Probe) []mytuner.Advice {
 		if len(f) > 1 {
 			plugin = f[1]
 		}
-		// perl: $plugin //= 'mysql_native_password' covers a missing value; NULL comes back
-		// as the text NULL here, so it gets the same default.
-		if plugin == "" || plugin == "NULL" {
+		// perl: $plugin //= 'mysql_native_password' covers a missing value. An empty plugin
+		// of an old server means the native plugin. A NULL plugin says nothing, so the
+		// account is not rated.
+		if plugin == "NULL" {
+			continue
+		}
+		if plugin == "" {
 			plugin = "mysql_native_password"
 		}
 		switch plugin {
@@ -364,12 +413,17 @@ func securityAuthPlugins(ctx context.Context, p *Probe) []mytuner.Advice {
 		modern = "ed25519, parsec or unix_socket"
 		doc = "https://mariadb.com/kb/en/authentication-plugin-ed25519/"
 	}
+	// @secrec gets one item per account with mysql_old_password, mysql_native_password or
+	// (on MySQL 8.0 to 8.3) sha256_password, and one summary item per group. The summary of
+	// the insecure accounts covers mysql_native_password and the removed sha256_password.
 	if len(old) > 0 {
+		p.secrec("security.auth-plugin-old-password", len(old)+1)
 		add(mytuner.Advice{ID: "security.auth-plugin-old-password", Level: mytuner.Bad, Title: "Obsolete authentication plugin",
 			Message: fmt.Sprintf("%d account(s) use the obsolete, very weak plugin mysql_old_password: %s.", len(old), securityList(old)),
 			Detail:  "Migrate these accounts to caching_sha2_password, or to ed25519 or parsec on MariaDB.", DocRef: doc})
 	}
 	if len(native) > 0 {
+		p.secrec("security.auth-plugin-native-password", len(native)+1)
 		state := "the SHA-1 based plugin mysql_native_password, which is weak"
 		switch {
 		case my90:
@@ -384,11 +438,15 @@ func securityAuthPlugins(ctx context.Context, p *Probe) []mytuner.Advice {
 			Detail:  fmt.Sprintf("Migrate these %d account(s) to %s.", len(native), modern), DocRef: doc})
 	}
 	if len(sha256Removed) > 0 {
+		if len(native) == 0 {
+			p.secrec("security.auth-plugin-sha256-removed", 1)
+		}
 		add(mytuner.Advice{ID: "security.auth-plugin-sha256-removed", Level: mytuner.Warn, Title: "Removed authentication plugin",
 			Message: fmt.Sprintf("%d account(s) use sha256_password, which MySQL 8.4 removed and which is insecure: %s.", len(sha256Removed), securityList(sha256Removed)),
 			Detail:  fmt.Sprintf("Migrate these %d account(s) to caching_sha2_password.", len(sha256Removed)), DocRef: doc})
 	}
 	if len(sha256Deprecated) > 0 {
+		p.secrec("security.auth-plugin-sha256-deprecated", len(sha256Deprecated)+1)
 		add(mytuner.Advice{ID: "security.auth-plugin-sha256-deprecated", Level: mytuner.Warn, Title: "Deprecated authentication plugin",
 			Message: fmt.Sprintf("%d account(s) use the deprecated plugin sha256_password: %s.", len(sha256Deprecated), securityList(sha256Deprecated)),
 			Detail:  fmt.Sprintf("Migrate these %d account(s) to caching_sha2_password.", len(sha256Deprecated)), DocRef: doc})

@@ -577,6 +577,7 @@ var generatedRuleIDs = []string{
 	"security.server-version",
 	"security.validate-password-active",
 	"security.weak-password",
+	"security.weak-password-not-tested",
 	"security.weak-password-query-failed",
 	"security.wildcard-host",
 	"security.wildcard-host-query-failed",
