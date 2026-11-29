@@ -58,7 +58,7 @@ func (c Container) RootPassword() (pw string, ok bool) {
 	}
 	for _, k := range []string{"MARIADB_ROOT_PASSWORD_FILE", "MYSQL_ROOT_PASSWORD_FILE"} {
 		if f := c.Secrets[k]; strings.HasPrefix(f, "/") {
-			if b, err := os.ReadFile(Proc(c.PID) + path.Clean(f)); err == nil {
+			if b, err := os.ReadFile(Resolve(Proc(c.PID), f)); err == nil {
 				return strings.TrimRight(string(b), "\r\n"), true
 			}
 		}
@@ -170,7 +170,7 @@ func Sockets(pid int, re *regexp.Regexp) []string {
 			continue
 		}
 		seen[fl[7]] = true
-		p := Proc(pid) + fl[7]
+		p := Resolve(Proc(pid), fl[7])
 		if fi, err := os.Stat(p); err == nil && fi.Mode()&os.ModeSocket != 0 {
 			out = append(out, p)
 		}
@@ -411,4 +411,41 @@ func OtherMountNS(pid int) bool {
 	a, err1 := os.Readlink("/proc/" + strconv.Itoa(pid) + "/ns/mnt")
 	b, err2 := os.Readlink("/proc/self/ns/mnt")
 	return err1 == nil && err2 == nil && a != b
+}
+
+// Resolve returns the path p of a container as a path below root, such as /proc/123/root. The
+// kernel follows an absolute symbolic link below /proc/<pid>/root from the root of the caller,
+// so Resolve follows each link itself, from root. A link that it cannot read stays as it is.
+func Resolve(root, p string) string {
+	if root == "" || !strings.HasPrefix(p, "/") {
+		return p
+	}
+	parts := strings.Split(path.Clean(p), "/")[1:]
+	cur := "/"
+	for hops := 0; len(parts) > 0 && hops < 40; {
+		next := path.Join(cur, parts[0])
+		parts = parts[1:]
+		fi, err := os.Lstat(root + next)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			cur = next
+			continue
+		}
+		hops++
+		l, err := os.Readlink(root + next)
+		if err != nil {
+			cur = next
+			continue
+		}
+		if strings.HasPrefix(l, "/") {
+			cur = "/"
+		}
+		parts = append(strings.Split(strings.Trim(path.Clean(l), "/"), "/"), parts...)
+		if len(parts) == 1 && parts[0] == "" {
+			parts = nil
+		}
+	}
+	if len(parts) > 0 {
+		cur = path.Join(append([]string{cur}, parts...)...)
+	}
+	return root + cur
 }

@@ -1,6 +1,10 @@
 package target
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestParseCgroup(t *testing.T) {
 	if p, v := parseCgroup("0::/system.slice/mariadb.service\n"); p != "/system.slice/mariadb.service" || v != 2 {
@@ -65,5 +69,35 @@ func TestPorts(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatal(got)
 		}
+	}
+}
+
+// An absolute link in the container resolves from the root of the container, as /var/run -> /run
+// in the Debian images.
+func TestResolve(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "run/db"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "var"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/run", filepath.Join(root, "var/run")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../run/db", filepath.Join(root, "var/db")); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		"/var/run/db/s.sock": "/run/db/s.sock",
+		"/var/db/s.sock":     "/run/db/s.sock",
+		"/etc/x":             "/etc/x",
+	} {
+		if got := Resolve(root, in); got != root+want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+	if got := Resolve("", "/var/run/x"); got != "/var/run/x" {
+		t.Error(got)
 	}
 }

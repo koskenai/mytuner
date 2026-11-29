@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"github.com/koskenai/mytuner/internal/target"
 	"strconv"
 	"strings"
 	"time"
@@ -201,10 +202,7 @@ func (p *Probe) Query(ctx context.Context, q string) (*my.Result, error) { retur
 
 // Path returns a path of the server as mytuner sees it: below Root for a server in a container.
 func (p *Probe) Path(path string) string {
-	if p.Root == "" || !strings.HasPrefix(path, "/") {
-		return path
-	}
-	return p.Root + path
+	return target.Resolve(p.Root, path)
 }
 
 // ramName names the memory that PhysicalMemory holds: "RAM", or "the memory budget" when mytuner
