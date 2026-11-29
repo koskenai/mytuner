@@ -354,10 +354,14 @@ func securityAuthPlugins(ctx context.Context, p *Probe) []mytuner.Advice {
 	const s = securitySection
 	var q string
 	// perl: also reads the roles. A MariaDB role has no plugin, which made it a weak account.
+	// perl: also reads the locked accounts, such as mariadb.sys and mysql.sys. Nobody can log in with them.
 	if p.MariaDB() && p.GE(10, 4, 0) {
-		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), JSON_VALUE(Priv, '$.plugin') FROM mysql.global_priv WHERE user != '' AND COALESCE(JSON_VALUE(Priv, '$.is_role'), '') NOT IN ('true', '1')"
+		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), JSON_VALUE(Priv, '$.plugin') FROM mysql.global_priv WHERE user != '' AND COALESCE(JSON_VALUE(Priv, '$.is_role'), '') NOT IN ('true', '1') AND NOT JSON_CONTAINS(Priv, 'true', '$.account_locked')"
 	} else {
 		q = "SELECT CONCAT(QUOTE(user), '@', QUOTE(host)), plugin FROM mysql.user WHERE user != ''"
+		if !p.MariaDB() && p.GE(5, 7, 6) {
+			q += " AND account_locked = 'N'"
+		}
 		hasRole, err := securityHasRoleColumn(ctx, p)
 		if err != nil {
 			return []mytuner.Advice{queryFailed("security.auth-plugins-query-failed", s, "the IS_ROLE column of mysql.user", err)}

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
       - run: test -z "$(gofmt -l .)"
       - run: go build ./...
       - run: go vet ./...
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
       # A full run against a real server: it must finish, and no check may stop with an internal error.
       - run: |
           go run ./cmd/mytuner -dsn 'root:mytuner@tcp(127.0.0.1:3306)/' -format json -fail-on none > report.json
