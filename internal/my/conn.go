@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -80,6 +81,13 @@ func Config(o Options) (*mysql.Config, error) {
 	cfg.User = pick(o.User, "user")
 	if cfg.User == "" {
 		cfg.User = os.Getenv("USER")
+	}
+	// A service, such as a systemd unit, often has no $USER. The mysql client then uses the
+	// name of the system user, which unix_socket and auth_socket authentication need.
+	if cfg.User == "" {
+		if u, err := user.Current(); err == nil {
+			cfg.User = u.Username
+		}
 	}
 	cfg.Passwd = d["password"]
 	if p, ok := os.LookupEnv("MYSQL_PWD"); ok && cfg.Passwd == "" {
