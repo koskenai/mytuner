@@ -220,36 +220,25 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 	}
 
 	advanced := !p.LocalOnly && replIsReplica(p)
-	io, sql := p.Repl["Replica_IO_Running"], p.Repl["Replica_SQL_Running"]
 	yes := func(s string) bool { return strings.Contains(strings.ToLower(s), "yes") }
-
-	// The IO and SQL threads. check_replication_advanced names the stopped thread; the
-	// generic message of get_replication_status is kept for the cases it does not cover.
-	stopped := false
-	if advanced {
-		if io != "" && strings.ToUpper(io) != "YES" {
-			stopped = true
-			add(mytuner.Advice{ID: "replication.io-thread-stopped", Level: mytuner.Bad,
-				Title:   "Replica IO thread stopped",
-				Message: fmt.Sprintf("The replica IO thread is stopped or unhealthy (Replica_IO_Running is %s).", io),
-				Detail:  "Check the network and the availability of the source.", DocRef: docReplication})
+	channels := p.ReplChannels
+	if len(channels) == 0 {
+		channels = []map[string]string{p.Repl}
+	}
+	// perl: rates the first channel only. Each channel is rated here, so a stopped channel
+	// is reported. The channel name goes in the message when there is more than one.
+	anyRunning := false
+	for _, ch := range channels {
+		label := ""
+		if len(channels) > 1 {
+			label = fmt.Sprintf(" Channel: %q.", ch["Channel_Name"])
 		}
-		if sql != "" && strings.ToUpper(sql) != "YES" {
-			stopped = true
-			add(mytuner.Advice{ID: "replication.sql-thread-stopped", Level: mytuner.Bad,
-				Title:   "Replica SQL thread stopped",
-				Message: fmt.Sprintf("The replica SQL thread is stopped or unhealthy (Replica_SQL_Running is %s).", sql),
-				Detail:  "Check the replication errors in SHOW REPLICA STATUS and the error log.", DocRef: docReplication})
+		replChannelStatus(p, add, ch, label, advanced)
+		if yes(ch["Replica_IO_Running"]) && yes(ch["Replica_SQL_Running"]) {
+			anyRunning = true
 		}
 	}
-	if (!yes(io) || !yes(sql)) && !stopped {
-		add(mytuner.Advice{ID: "replication.replica-not-running", Level: mytuner.Bad,
-			Title:   "Replica not running",
-			Message: fmt.Sprintf("Replication is configured but not running (Replica_IO_Running is %s, Replica_SQL_Running is %s).", dash(io), dash(sql)),
-			Detail:  "Check SHOW REPLICA STATUS and the error log.", DocRef: docReplication})
-	}
-
-	if yes(io) && yes(sql) {
+	if anyRunning {
 		if p.V("read_only") == "OFF" {
 			add(mytuner.Advice{ID: "replication.replica-read-only-off", Level: mytuner.Warn,
 				Title:   "Replica accepts writes",
@@ -258,28 +247,6 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 		} else {
 			add(mytuner.Advice{ID: "replication.replica-read-only-on", Level: mytuner.OK,
 				Title: "Replica is read-only", Message: "This replica is running with read_only ON.", DocRef: p.docVar("read_only")})
-		}
-		sbr, ok := p.Repl["Seconds_Behind_Replica"]
-		if !ok {
-			sbr = "1000000"
-		}
-		switch {
-		case !replNumber.MatchString(sbr):
-			add(mytuner.Advice{ID: "replication.replica-lag-unknown", Level: mytuner.Warn,
-				Title:   "Replica lag unknown",
-				Message: fmt.Sprintf("The replica lag is unknown (Seconds_Behind_Source is %s).", sbr),
-				Detail:  "Check the replica thread status.", DocRef: docReplication})
-		case num(sbr) > 0:
-			a := mytuner.Advice{ID: "replication.replica-lagging", Level: mytuner.Warn,
-				Title:   "Replica lagging",
-				Message: fmt.Sprintf("This replica is %s seconds behind its source.", sbr), DocRef: docReplication}
-			if advanced {
-				a.Detail = "The lag is likely SQL-bound: the applier thread is the bottleneck."
-			}
-			add(a)
-		default:
-			add(mytuner.Advice{ID: "replication.replica-in-sync", Level: mytuner.OK,
-				Title: "Replica up to date", Message: "This replica is up to date with its source."})
 		}
 	}
 
@@ -319,6 +286,64 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 	return advanced
 }
 
+// replChannelStatus rates the IO and SQL threads and the lag of one replication channel.
+// label is empty, or a sentence that names the channel.
+func replChannelStatus(p *Probe, add func(mytuner.Advice), ch map[string]string, label string, advanced bool) {
+	io, sql := ch["Replica_IO_Running"], ch["Replica_SQL_Running"]
+	yes := func(s string) bool { return strings.Contains(strings.ToLower(s), "yes") }
+
+	// The IO and SQL threads. check_replication_advanced names the stopped thread. The
+	// generic message of get_replication_status is kept for the cases it does not cover.
+	stopped := false
+	if advanced {
+		if io != "" && strings.ToUpper(io) != "YES" {
+			stopped = true
+			add(mytuner.Advice{ID: "replication.io-thread-stopped", Level: mytuner.Bad,
+				Title:   "Replica IO thread stopped",
+				Message: fmt.Sprintf("The replica IO thread is stopped or unhealthy (Replica_IO_Running is %s).", io) + label,
+				Detail:  "Check the network and the availability of the source.", DocRef: docReplication})
+		}
+		if sql != "" && strings.ToUpper(sql) != "YES" {
+			stopped = true
+			add(mytuner.Advice{ID: "replication.sql-thread-stopped", Level: mytuner.Bad,
+				Title:   "Replica SQL thread stopped",
+				Message: fmt.Sprintf("The replica SQL thread is stopped or unhealthy (Replica_SQL_Running is %s).", sql) + label,
+				Detail:  "Check the replication errors in SHOW REPLICA STATUS and the error log.", DocRef: docReplication})
+		}
+	}
+	if (!yes(io) || !yes(sql)) && !stopped {
+		add(mytuner.Advice{ID: "replication.replica-not-running", Level: mytuner.Bad,
+			Title:   "Replica not running",
+			Message: fmt.Sprintf("Replication is configured but not running (Replica_IO_Running is %s, Replica_SQL_Running is %s).", dash(io), dash(sql)) + label,
+			Detail:  "Check SHOW REPLICA STATUS and the error log.", DocRef: docReplication})
+	}
+	if !yes(io) || !yes(sql) {
+		return
+	}
+	sbr, ok := ch["Seconds_Behind_Replica"]
+	if !ok {
+		sbr = "1000000"
+	}
+	switch {
+	case !replNumber.MatchString(sbr):
+		add(mytuner.Advice{ID: "replication.replica-lag-unknown", Level: mytuner.Warn,
+			Title:   "Replica lag unknown",
+			Message: fmt.Sprintf("The replica lag is unknown (Seconds_Behind_Source is %s).", sbr) + label,
+			Detail:  "Check the replica thread status.", DocRef: docReplication})
+	case num(sbr) > 0:
+		a := mytuner.Advice{ID: "replication.replica-lagging", Level: mytuner.Warn,
+			Title:   "Replica lagging",
+			Message: fmt.Sprintf("This replica is %s seconds behind its source.", sbr) + label, DocRef: docReplication}
+		if advanced {
+			a.Detail = "The lag is likely SQL-bound: the applier thread is the bottleneck."
+		}
+		add(a)
+	default:
+		add(mytuner.Advice{ID: "replication.replica-in-sync", Level: mytuner.OK,
+			Title: "Replica up to date", Message: "This replica is up to date with its source." + label})
+	}
+}
+
 // replReplicaAdvanced is the replica part of check_replication_advanced after the lag
 // analysis, which replStatus merges with the lag checks of get_replication_status.
 func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice), section string) {
@@ -346,16 +371,10 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 			Title: "GTID set contiguous", Message: "The executed GTID set has no gaps."})
 	}
 
-	// Multi-source channels.
-	q := "SHOW SLAVE STATUS"
-	if (!p.MariaDB() && p.GE(8, 0, 22)) || (p.MariaDB() && p.GE(10, 5, 0)) {
-		q = "SHOW REPLICA STATUS"
-	}
-	if lines, err := p.Lines(ctx, q); err != nil {
-		add(queryFailed("replication.channels-query-failed", section, "the replication channels", err))
-	} else if len(lines) > 1 {
+	// Multi-source channels. Load reads every channel, on MariaDB with SHOW ALL REPLICAS STATUS.
+	if len(p.ReplChannels) > 1 {
 		add(mytuner.Advice{ID: "replication.multi-source", Level: mytuner.OK,
-			Title: "Multi-source replication", Message: fmt.Sprintf("Multi-source replication is active with %d channels.", len(lines))})
+			Title: "Multi-source replication", Message: fmt.Sprintf("Multi-source replication is active with %d channels.", len(p.ReplChannels))})
 	}
 
 	// perl: on MariaDB get_replication_status already rates slave_parallel_threads (and says
@@ -395,8 +414,9 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 // GTID, binary log, semi-sync and checksum settings.
 func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 	// A server with no source and no replicas does not replicate yet: these settings matter
-	// when replication is added, so they are Todo there, not Warn.
-	if p.Topology.Role == "standalone" {
+	// when replication is added, so they are Todo there, not Warn. A server with log_bin ON
+	// can be a source whose replicas are down, or feed change data capture, so it keeps Warn.
+	if p.Topology.Role == "standalone" && !replIsTrue(p.V("log_bin")) {
 		orig := add
 		add = func(a mytuner.Advice) {
 			if a.Level == mytuner.Warn {
@@ -543,7 +563,12 @@ func replGroupReplication(ctx context.Context, p *Probe, add func(mytuner.Advice
 	}()
 
 	if p.V("performance_schema") == "ON" {
-		members, err := p.Lines(ctx, "SELECT MEMBER_HOST, MEMBER_PORT, MEMBER_STATE, MEMBER_ROLE, MEMBER_VERSION FROM performance_schema.replication_group_members")
+		// MEMBER_ROLE and MEMBER_VERSION exist from MySQL 8.0.2.
+		mq := "SELECT MEMBER_HOST, MEMBER_PORT, MEMBER_STATE FROM performance_schema.replication_group_members"
+		if !p.MariaDB() && p.GE(8, 0, 2) {
+			mq = "SELECT MEMBER_HOST, MEMBER_PORT, MEMBER_STATE, MEMBER_ROLE, MEMBER_VERSION FROM performance_schema.replication_group_members"
+		}
+		members, err := p.Lines(ctx, mq)
 		if err != nil {
 			add(queryFailed("replication.group-members-query-failed", section, "the Group Replication members", err))
 		} else if len(members) > 0 {
@@ -720,7 +745,8 @@ func replRouter(ctx context.Context, p *Probe, add func(mytuner.Advice), section
 	add(mytuner.Advice{ID: "replication.router-connections", Level: mytuner.OK,
 		Title:   "MySQL Router connections",
 		Message: fmt.Sprintf("MySQL Router routes %d connections to this server: %d active, %d sleeping.", len(procs), active, sleeping)})
-	if p.V("performance_schema") == "ON" && writes > 0 {
+	// MariaDB has no Group Replication and no replication_group_members table.
+	if !p.MariaDB() && p.V("performance_schema") == "ON" && writes > 0 {
 		role, err := p.One(ctx, "SELECT MEMBER_ROLE FROM performance_schema.replication_group_members WHERE MEMBER_ID = @@server_uuid")
 		if err != nil {
 			add(queryFailed("replication.router-role-query-failed", section, "the Group Replication role of this member", err))

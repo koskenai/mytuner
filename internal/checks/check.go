@@ -26,12 +26,14 @@ type Probe struct {
 	DB  Querier
 	Ver my.Version
 
-	Var      map[string]string // SHOW GLOBAL VARIABLES plus the have_* values Load derives
-	RealVar  map[string]string // SHOW GLOBAL VARIABLES as the server returned them
-	Stat     map[string]string // SHOW GLOBAL STATUS
-	Repl     map[string]string // SHOW REPLICA STATUS, with Replica_* names filled from Slave_* names
-	Replicas map[string]string // SHOW REPLICAS: server id -> the whole row joined by tabs
-	Calc     map[string]float64
+	Var     map[string]string // SHOW GLOBAL VARIABLES plus the have_* values Load derives
+	RealVar map[string]string // SHOW GLOBAL VARIABLES as the server returned them
+	Stat    map[string]string // SHOW GLOBAL STATUS
+	Repl    map[string]string // the first row of SHOW REPLICA STATUS, with Replica_* names filled from Slave_* names
+	// ReplChannels has every replication channel (MySQL) or connection (MariaDB), filled as Repl.
+	ReplChannels []map[string]string
+	Replicas     map[string]string // SHOW REPLICAS: server id -> the whole row joined by tabs
+	Calc         map[string]float64
 
 	OS osinspect.Inspector // never nil: NoopInspector when no OS facts exist
 	// PhysicalMemory and SwapMemory are bytes. MemoryKnown is false when the server is

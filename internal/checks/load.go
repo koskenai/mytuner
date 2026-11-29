@@ -44,10 +44,10 @@ func Load(ctx context.Context, db Querier, ver my.Version, o LoadOptions) (*Prob
 	}
 	p.applyVarDefaults(ctx)
 	p.loadReplication(ctx)
-	p.loadMemory(o)
 	p.Local = o.Local && o.OS != nil && !isNoop(o.OS)
+	p.loadMemory(o)
 	p.Flavor = detectFlavor(p)
-	p.Topology = detectTopology(p)
+	p.Topology = detectTopology(ctx, p)
 	p.calculations(ctx)
 	return p, nil
 }
@@ -129,6 +129,7 @@ func (p *Probe) applyVarDefaults(ctx context.Context) {
 }
 
 // loadReplication reads SHOW REPLICA STATUS (or SHOW SLAVE STATUS) and the list of replicas.
+// Every channel goes in p.ReplChannels. p.Repl is the first channel, as %myrepl in Perl.
 func (p *Probe) loadReplication(ctx context.Context) {
 	newSyntaxMySQL := !p.MariaDB() && p.GE(8, 0, 22)
 	newSyntaxMaria := p.MariaDB() && p.GE(10, 5, 1)
@@ -136,27 +137,49 @@ func (p *Probe) loadReplication(ctx context.Context) {
 	if newSyntaxMySQL || newSyntaxMaria {
 		q = "SHOW REPLICA STATUS"
 	}
-	if r, err := p.DB.Query(ctx, q); err == nil && len(r.Rows) > 0 {
-		for i, c := range r.Cols {
-			p.Repl[c] = r.Rows[0][i]
+	// perl: reads one row only. On MariaDB SHOW REPLICA STATUS shows the default connection
+	// only, so the ALL form gives every named connection. A stopped channel is then reported.
+	var r *my.Result
+	var err error
+	if p.MariaDB() {
+		all := "SHOW ALL SLAVES STATUS"
+		if newSyntaxMaria {
+			all = "SHOW ALL REPLICAS STATUS"
 		}
-		fill := func(dst string, srcs ...string) {
-			if _, ok := p.Repl[dst]; ok {
-				return
+		r, err = p.DB.Query(ctx, all)
+	}
+	if r == nil || err != nil {
+		r, err = p.DB.Query(ctx, q)
+	}
+	if err == nil {
+		for _, row := range r.Rows {
+			ch := make(map[string]string, len(r.Cols))
+			for i, c := range r.Cols {
+				ch[c] = row[i]
 			}
-			for _, s := range srcs {
-				if v, ok := p.Repl[s]; ok {
-					p.Repl[dst] = v
+			fill := func(dst string, srcs ...string) {
+				if _, ok := ch[dst]; ok {
 					return
 				}
+				for _, s := range srcs {
+					if v, ok := ch[s]; ok {
+						ch[dst] = v
+						return
+					}
+				}
 			}
+			fill("Seconds_Behind_Replica", "Seconds_Behind_Source", "Seconds_Behind_Master")
+			fill("Replica_IO_Running", "Slave_IO_Running")
+			fill("Replica_SQL_Running", "Slave_SQL_Running")
+			fill("Source_Host", "Master_Host")
+			fill("Source_Port", "Master_Port")
+			fill("Source_Server_Id", "Master_Server_Id")
+			fill("Channel_Name", "Connection_name")
+			p.ReplChannels = append(p.ReplChannels, ch)
 		}
-		fill("Seconds_Behind_Replica", "Seconds_Behind_Source", "Seconds_Behind_Master")
-		fill("Replica_IO_Running", "Slave_IO_Running")
-		fill("Replica_SQL_Running", "Slave_SQL_Running")
-		fill("Source_Host", "Master_Host")
-		fill("Source_Port", "Master_Port")
-		fill("Source_Server_Id", "Master_Server_Id")
+		if len(p.ReplChannels) > 0 {
+			p.Repl = p.ReplChannels[0]
+		}
 	}
 	q = "SHOW SLAVE HOSTS"
 	switch {
@@ -175,13 +198,15 @@ func (p *Probe) loadReplication(ctx context.Context) {
 	}
 }
 
-// loadMemory is os_setup: -forcemem wins, else the host memory when OS inspection is on.
+// loadMemory is os_setup: -forcemem wins, else the host memory when the server is local
+// and OS inspection is on.
 func (p *Probe) loadMemory(o LoadOptions) {
 	if o.ForceMem > 0 {
 		p.PhysicalMemory, p.SwapMemory, p.MemoryKnown = o.ForceMem, o.ForceSwap, true
 		return
 	}
-	if p.OS == nil {
+	// The OS memory is the memory of this host, so it applies only to a local server.
+	if p.OS == nil || !p.Local {
 		return
 	}
 	m, err := p.OS.Memory()
@@ -228,7 +253,7 @@ func detectFlavor(p *Probe) mytuner.Flavor {
 
 // detectTopology fills the replication role from the replica status, the replica list,
 // Galera and Group Replication.
-func detectTopology(p *Probe) mytuner.Topology {
+func detectTopology(ctx context.Context, p *Probe) mytuner.Topology {
 	t := mytuner.Topology{Role: "standalone", ServerID: p.V("server_id"), ServerUUID: p.V("server_uuid"), GTIDMode: p.V("gtid_mode")}
 	t.ReadOnly = p.VOn("read_only") || p.VOn("super_read_only")
 	if len(p.Repl) > 0 {
@@ -268,14 +293,46 @@ func detectTopology(p *Probe) mytuner.Topology {
 			c.Members = strings.Split(inc, ",")
 		}
 		t.Cluster = c
-	} else if r, err := p.DB.Query(context.Background(), "SELECT MEMBER_HOST, MEMBER_PORT, MEMBER_STATE FROM performance_schema.replication_group_members"); err == nil && len(r.Rows) > 0 && r.Rows[0][0] != "" {
-		c := &mytuner.Cluster{Kind: "group_replication", Name: p.V("group_replication_group_name"), Size: len(r.Rows)}
-		for _, row := range r.Rows {
-			c.Members = append(c.Members, row[0]+":"+row[1])
-		}
-		c.State = r.Rows[0][2]
+	} else if c := groupReplicationCluster(ctx, p); c != nil {
 		t.Cluster = c
-		t.Role = "group_member"
+		// A replication channel or registered replicas keep their role.
+		if t.Role == "standalone" {
+			t.Role = "group_member"
+		}
 	}
 	return t
+}
+
+// groupReplicationCluster returns the Group Replication group of this server, or nil when
+// this server is not an ONLINE member. The plugin can be installed with the member OFFLINE.
+func groupReplicationCluster(ctx context.Context, p *Probe) *mytuner.Cluster {
+	uuid := p.V("server_uuid")
+	if p.MariaDB() || uuid == "" {
+		return nil
+	}
+	r, err := p.DB.Query(ctx, "SELECT MEMBER_ID, MEMBER_HOST, MEMBER_PORT, MEMBER_STATE FROM performance_schema.replication_group_members")
+	if err != nil {
+		return nil
+	}
+	c := &mytuner.Cluster{Kind: "group_replication", Name: p.V("group_replication_group_name")}
+	online := false
+	for _, row := range r.Rows {
+		if len(row) < 4 || row[1] == "" || row[1] == "NULL" {
+			continue
+		}
+		m := row[1]
+		if row[2] != "" && row[2] != "NULL" {
+			m += ":" + row[2]
+		}
+		c.Members = append(c.Members, m)
+		if row[0] == uuid {
+			c.State = row[3]
+			online = row[3] == "ONLINE"
+		}
+	}
+	if !online {
+		return nil
+	}
+	c.Size = len(c.Members)
+	return c
 }

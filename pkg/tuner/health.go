@@ -66,27 +66,14 @@ func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int)
 	}
 	d["sec_total"] = max(0, 30-5*sec)
 
+	// perl: rates the first channel only. Here the worst channel sets res_lag.
 	d["res_lag"] = 10
-	if len(p.Repl) > 0 {
-		io, sql := strings.ToUpper(p.Repl["Replica_IO_Running"]), strings.ToUpper(p.Repl["Replica_SQL_Running"])
-		lag := p.Repl["Seconds_Behind_Replica"]
-		switch {
-		case (io != "" && io != "YES") || (sql != "" && sql != "YES"):
-			d["res_lag"] = 0
-		case lag == "" || lag == "NULL":
-			if lag == "NULL" {
-				d["res_lag"] = 0
-			}
-		default:
-			switch l := checksNum(lag); {
-			case l < 1:
-				d["res_lag"] = 10
-			case l < 60:
-				d["res_lag"] = 5
-			default:
-				d["res_lag"] = 0
-			}
-		}
+	channels := p.ReplChannels
+	if len(channels) == 0 && len(p.Repl) > 0 {
+		channels = []map[string]string{p.Repl}
+	}
+	for _, ch := range channels {
+		d["res_lag"] = min(d["res_lag"], channelLagPoints(ch))
 	}
 	d["res_logs"] = 10
 	if logs {
@@ -101,6 +88,27 @@ func healthScore(p *checks.Probe, advice []mytuner.Advice) (int, map[string]int)
 		score += v
 	}
 	return score, d
+}
+
+// channelLagPoints is the res_lag part of calculate_health_score for one channel.
+func channelLagPoints(ch map[string]string) int {
+	io, sql := strings.ToUpper(ch["Replica_IO_Running"]), strings.ToUpper(ch["Replica_SQL_Running"])
+	lag := ch["Seconds_Behind_Replica"]
+	switch {
+	case (io != "" && io != "YES") || (sql != "" && sql != "YES"):
+		return 0
+	case lag == "":
+		return 10
+	case lag == "NULL":
+		return 0
+	}
+	switch l := checksNum(lag); {
+	case l < 1:
+		return 10
+	case l < 60:
+		return 5
+	}
+	return 0
 }
 
 // gradeFor maps the score to a letter with the thresholds of the pgtuner grade.

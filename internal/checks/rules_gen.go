@@ -494,7 +494,6 @@ var generatedRuleIDs = []string{
 	"replication.binlog-checksum-none",
 	"replication.binlog-compression-off",
 	"replication.binlog-format-not-row",
-	"replication.channels-query-failed",
 	"replication.dependency-tracking-commit-order",
 	"replication.enforce-gtid-consistency-off",
 	"replication.galera-two-nodes",
