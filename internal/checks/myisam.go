@@ -122,7 +122,10 @@ func (MyISAMCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if p.SN("Key_write_requests") > 0 {
 		wr := fmt.Sprintf("Write key buffer hit rate is %.1f%% (%s requests, %s writes to disk).", writeHit, hrNum(p.SN("Key_write_requests")), hrNum(p.SN("Key_writes")))
 		if writeHit < 95 {
-			add(mytuner.Advice{ID: "myisam.write-hit-rate-low", Level: mytuner.Warn, Title: "Low key write hit rate", Message: wr, DocRef: p.docVar("key_buffer_size")})
+			// A key block goes to disk at the end of each statement unless delay_key_write is ON,
+			// so a low rate is normal for MyISAM writes. It is information, not a fault.
+			add(mytuner.Advice{ID: "myisam.write-hit-rate-low", Level: mytuner.Info, Title: "Low key write hit rate", Message: wr,
+				Detail: "MyISAM writes changed key blocks at the end of each statement unless delay_key_write is ON. A low rate is expected then; move write-heavy tables to InnoDB.", DocRef: p.docVar("delay_key_write")})
 		} else {
 			add(mytuner.Advice{ID: "myisam.write-hit-rate-ok", Level: mytuner.OK, Title: "Key write hit rate", Message: wr})
 		}
