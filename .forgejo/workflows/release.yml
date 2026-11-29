@@ -1,0 +1,72 @@
+# Forgejo Actions (source.soylic.mx). Publica la release con la API de Forgejo; RELEASE_TOKEN es un token con
+# write:repository guardado como secreto del repo.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check the tag is a semantic version
+        run: |
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if ! [[ "${GITHUB_REF_NAME}" =~ $semver ]]; then
+            echo "::error::${GITHUB_REF_NAME} is not a semantic version such as v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
+
+      - name: Build binaries
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            GOOS="${t%/*}"; GOARCH="${t#*/}"
+            out="pgtuner"
+            [ "$GOOS" = "windows" ] && out="pgtuner.exe"
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+              go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$out" ./cmd/pgtuner
+            base="pgtuner_${VERSION}_${GOOS}_${GOARCH}"
+            if [ "$GOOS" = "windows" ]; then
+              zip -q "dist/${base}.zip" "$out"
+            else
+              tar -czf "dist/${base}.tar.gz" "$out"
+            fi
+            rm -f "$out"
+          done
+
+      - name: Build .deb and .rpm
+        run: |
+          set -euo pipefail
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          VERSION="${GITHUB_REF_NAME#v}"
+          for arch in amd64 arm64; do
+            ./packaging/build.sh "$VERSION" "$arch" "deb rpm"
+          done
+
+      - name: Checksums and release
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          ( cd dist && sha256sum * > SHA256SUMS )
+          api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/releases"
+          auth="Authorization: token ${RELEASE_TOKEN}"
+          # A version with a hyphen, such as v1.2.3-rc.1, is a prerelease.
+          pre=false
+          [[ "${GITHUB_REF_NAME}" == *-* ]] && pre=true
+          body=$(jq -n --arg tag "${GITHUB_REF_NAME}" --arg name "pgtuner ${GITHUB_REF_NAME}" --argjson pre "$pre" \
+            '{tag_name: $tag, name: $name, prerelease: $pre}')
+          id=$(curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" "$api" -d "$body" | jq -r .id)
+          for f in dist/*; do
+            curl -fsS -X POST -H "$auth" -F "attachment=@${f}" "${api}/${id}/assets?name=$(basename "$f")" > /dev/null
+          done

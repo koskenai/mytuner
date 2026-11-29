@@ -1,0 +1,175 @@
+package checks
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/soylic/mytuner/internal/my"
+	"github.com/soylic/mytuner/internal/osinspect"
+	"github.com/soylic/mytuner/pkg/mytuner"
+)
+
+// Querier runs read-only SQL. *my.Conn implements it; tests use a fake.
+type Querier interface {
+	Query(ctx context.Context, q string) (*my.Result, error)
+	Lines(ctx context.Context, q string) ([]string, error)
+	One(ctx context.Context, q string) (string, error)
+	KV(ctx context.Context, q string) (map[string]string, error)
+}
+
+// Probe is the input of every check. It holds the same data as the hashes of the
+// Perl MySQLTuner: Var is %myvar, Stat is %mystat, Repl is %myrepl, Calc is %mycalc.
+// Load fills them and applies the same defaults that get_all_vars and calculations apply.
+type Probe struct {
+	DB  Querier
+	Ver my.Version
+
+	Var      map[string]string // SHOW GLOBAL VARIABLES plus the have_* values Load derives
+	RealVar  map[string]string // SHOW GLOBAL VARIABLES as the server returned them
+	Stat     map[string]string // SHOW GLOBAL STATUS
+	Repl     map[string]string // SHOW REPLICA STATUS, with Replica_* names filled from Slave_* names
+	Replicas map[string]string // SHOW REPLICAS: server id -> the whole row joined by tabs
+	Calc     map[string]float64
+
+	OS osinspect.Inspector // never nil: NoopInspector when no OS facts exist
+	// PhysicalMemory and SwapMemory are bytes. MemoryKnown is false when the server is
+	// remote and -forcemem was not given; checks that size memory then say so.
+	PhysicalMemory float64
+	SwapMemory     float64
+	MemoryKnown    bool
+	// Local is true when the server runs on this host (Unix socket or localhost) and
+	// OS inspection is on, so checks may read local files such as the error log.
+	Local bool
+	// LocalOnly is true when skip_networking is ON or bind_address lists loopback addresses only.
+	LocalOnly bool
+
+	Flavor   mytuner.Flavor
+	Topology mytuner.Topology
+
+	Now         time.Time // when zero, checks use time.Now()
+	SchemaLimit int       // 0 = no cap on the rows the schema checks read
+}
+
+func (p *Probe) now() time.Time {
+	if p.Now.IsZero() {
+		return time.Now()
+	}
+	return p.Now
+}
+
+// Check is a single tuning check. Run must not panic. On failure it returns an
+// Unknown-level Advice instead of an error.
+type Check interface {
+	Name() string
+	Run(ctx context.Context, p *Probe) []mytuner.Advice
+}
+
+// Registry is an ordered list of checks.
+type Registry []Check
+
+// RunAll runs the checks in order. A check that panics yields one Unknown advice.
+func (r Registry) RunAll(ctx context.Context, p *Probe) []mytuner.Advice {
+	var out []mytuner.Advice
+	for _, c := range r {
+		out = append(out, runSafe(ctx, c, p)...)
+	}
+	return out
+}
+
+func runSafe(ctx context.Context, c Check, p *Probe) (out []mytuner.Advice) {
+	defer func() {
+		if e := recover(); e != nil {
+			out = append(out, mytuner.Advice{ID: "analysis.check-panicked", Level: mytuner.Unknown, Section: c.Name(),
+				Title: "Check stopped", Message: "The " + c.Name() + " check stopped with an internal error. The other checks still ran."})
+		}
+	}()
+	return c.Run(ctx, p)
+}
+
+// num reads a value the way Perl does in a numeric context: the leading number
+// of the text, or 0. "16777216" is 16777216, "1.5x" is 1.5, "ON" is 0.
+func num(s string) float64 {
+	s = strings.TrimSpace(s)
+	end := 0
+	for end < len(s) {
+		ch := s[end]
+		if (ch >= '0' && ch <= '9') || ch == '.' || ((ch == '-' || ch == '+') && end == 0) || ((ch == 'e' || ch == 'E') && end > 0) {
+			end++
+			continue
+		}
+		break
+	}
+	for end > 0 {
+		if f, err := strconv.ParseFloat(s[:end], 64); err == nil {
+			return f
+		}
+		end--
+	}
+	return 0
+}
+
+// isInt reports whether s is a whole number (is_int of the Perl MySQLTuner).
+func isInt(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	_, err := strconv.ParseInt(s, 10, 64)
+	return err == nil
+}
+
+// on reports whether a value means enabled: ON, YES, TRUE or 1, case-insensitive.
+func on(s string) bool {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "ON", "YES", "TRUE", "1", "FORCE", "FORCE_PLUS_PERMANENT":
+		return true
+	}
+	return false
+}
+
+// V returns a variable, or "" when the server does not have it.
+func (p *Probe) V(k string) string { return p.Var[k] }
+
+// VHas reports whether the server has the variable (Perl: defined $myvar{k}).
+func (p *Probe) VHas(k string) bool { _, ok := p.Var[k]; return ok }
+
+// VN returns a variable as a number, 0 when absent or not numeric.
+func (p *Probe) VN(k string) float64 { return num(p.Var[k]) }
+
+// VOn reports whether a variable is ON, YES, TRUE or 1.
+func (p *Probe) VOn(k string) bool { return on(p.Var[k]) }
+
+// S returns a status counter, or "" when absent.
+func (p *Probe) S(k string) string { return p.Stat[k] }
+
+// SHas reports whether the status counter exists.
+func (p *Probe) SHas(k string) bool { _, ok := p.Stat[k]; return ok }
+
+// SN returns a status counter as a number.
+func (p *Probe) SN(k string) float64 { return num(p.Stat[k]) }
+
+// C returns a calculated value, 0 when absent.
+func (p *Probe) C(k string) float64 { return p.Calc[k] }
+
+// CHas reports whether a calculated value exists.
+func (p *Probe) CHas(k string) bool { _, ok := p.Calc[k]; return ok }
+
+// MariaDB reports whether the server is MariaDB (is_mariadb).
+func (p *Probe) MariaDB() bool { return p.Ver.MariaDB }
+
+// GE is mysql_version_ge.
+func (p *Probe) GE(maj, min, patch int) bool { return p.Ver.GE(maj, min, patch) }
+
+// LE is mysql_version_le.
+func (p *Probe) LE(maj, min, patch int) bool { return p.Ver.LE(maj, min, patch) }
+
+// Lines runs a query like select_array: rows joined by tabs. On error it returns nil and the error.
+func (p *Probe) Lines(ctx context.Context, q string) ([]string, error) { return p.DB.Lines(ctx, q) }
+
+// One runs a query like select_one.
+func (p *Probe) One(ctx context.Context, q string) (string, error) { return p.DB.One(ctx, q) }
+
+// Query runs a query and returns the columns and rows.
+func (p *Probe) Query(ctx context.Context, q string) (*my.Result, error) { return p.DB.Query(ctx, q) }

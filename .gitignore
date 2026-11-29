@@ -1,0 +1,13 @@
+# Version-matrix output from scripts/version-matrix.sh
+scripts/matrix-output/
+
+# Built binary
+/pgtuner
+
+# Release artifacts built by CI. Scoped to dist/ so source templates that
+# happen to end in .deb or .rpm are not ignored.
+dist/*.deb
+dist/*.rpm
+dist/*.tar.gz
+dist/*.zip
+dist/SHA256SUMS
