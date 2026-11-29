@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
+	"strconv"
 
 	"github.com/koskenai/mytuner/internal/checks"
 	"github.com/koskenai/mytuner/internal/my"
@@ -86,6 +87,11 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 
 	advice := all.RunAll(ctx, probe)
 	advice = checks.AdaptToEnvironment(advice, probe.Var, probe.Flavor)
+	port, _ := strconv.Atoi(probe.V("port"))
+	if port == 0 {
+		port = 3306
+	}
+	advice = adaptContainerExposure(advice, host, port, myExposureIDs, "In a container, keep bind_address at 0.0.0.0 or *: the other containers connect over the network of the container.")
 	advice, ignored := mytuner.FilterIgnored(advice, o.Ignore)
 
 	rep := mytuner.NewReport(conn.Version.String(), advice)
