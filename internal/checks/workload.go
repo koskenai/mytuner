@@ -104,8 +104,8 @@ func (WorkloadCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 				Message: fmt.Sprintf("The %d wait events with the most total wait time, without idle and table I/O.", len(lines)),
 				Detail:  strings.Join(list, "; ") + ".", DocRef: docPFSWaits})
 			// perl: no minimum, so an idle server got a bottleneck verdict from a second of waits.
-			// The waits must add up to at least 1% of the uptime before one of them is called the bottleneck.
-			if tw := disk + lock + net; tw > 0 && tw/1e12 >= p.SN("Uptime")*0.01 {
+			// The waits must add up to at least 10 seconds and 1% of the uptime before one of them is called the bottleneck.
+			if tw := disk + lock + net; tw > 0 && tw/1e12 >= 10 && tw/1e12 >= p.SN("Uptime")*0.01 {
 				switch {
 				case disk/tw > 0.5:
 					add(mytuner.Advice{ID: "workload.bottleneck-disk", Level: mytuner.Warn, Title: "Disk I/O bottleneck",

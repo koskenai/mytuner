@@ -44,7 +44,7 @@ func (SSLCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	} else if len(r.Rows) > 0 && len(r.Rows[0]) > 1 {
 		c := strings.TrimSpace(r.Rows[0][1])
 		if c == "" || c == "NULL" || c == "0" {
-			add(mytuner.Advice{ID: "ssl.session-unencrypted", Level: mytuner.Warn, Title: "Connection not encrypted",
+			add(mytuner.Advice{ID: "ssl.session-unencrypted", Level: mytuner.Info, Title: "Connection not encrypted",
 				Message: "The connection of mytuner to the server is not encrypted.",
 				Detail:  "Use TLS for all connections to the server."})
 		} else {

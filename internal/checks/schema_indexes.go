@@ -104,22 +104,6 @@ LIMIT 10`, 8)
 	if p.V("performance_schema") != "ON" {
 		return out
 	}
-	unused, err := schemaRows(ctx, p, "SELECT CONCAT(object_schema, '.', object_name), index_name "+
-		"FROM performance_schema.table_io_waits_summary_by_index_usage "+
-		"WHERE index_name IS NOT NULL AND count_star = 0 AND index_name <> 'PRIMARY' "+
-		"AND object_schema NOT IN "+skip+" ORDER BY count_star, object_schema, object_name"+schemaLimitSQL(p), 2)
-	if err != nil {
-		out = append(out, queryFailed("indexes.unused-query-failed", section, "the unused indexes", err))
-	} else if len(unused) > 0 {
-		var l []string
-		for _, r := range unused {
-			l = append(l, fmt.Sprintf("%s on %s", r[1], r[0]))
-		}
-		out = append(out, mytuner.Advice{ID: "indexes.unused", Level: mytuner.Warn, Section: section,
-			Title:   "Unused indexes",
-			Message: fmt.Sprintf("%d indexes were not used since the server started.", len(unused)),
-			Detail:  schemaDetail("Remove unused indexes. Check first that the uptime covers the whole workload, including monthly jobs.", l),
-			DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/performance-schema-table-io-waits-summary-by-index-usage-table.html"})
-	}
+	// perl: mysql_indexes lists the unused indexes and mysql_pfs lists them again; the pfs check reports them once, with the DROP statements.
 	return out
 }

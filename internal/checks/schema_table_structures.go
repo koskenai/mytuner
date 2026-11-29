@@ -93,7 +93,7 @@ func (TableStructuresCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice 
 				Detail:  schemaDetail(fmt.Sprintf("Use 'id' or '<table>_id' for the primary key in %d tables.", len(namingT)), naming)})
 		}
 		if len(surrogate) > 0 {
-			out = append(out, mytuner.Advice{ID: "table_structures.pk-not-surrogate", Level: mytuner.Warn, Section: section,
+			out = append(out, mytuner.Advice{ID: "table_structures.pk-not-surrogate", Level: mytuner.Todo, Section: section,
 				Title:   "Primary keys that are not surrogate keys",
 				Message: fmt.Sprintf("In %d tables the primary key is not BIGINT UNSIGNED AUTO_INCREMENT.", len(surrogateT)),
 				Detail:  schemaDetail(fmt.Sprintf("Use BIGINT UNSIGNED AUTO_INCREMENT for the primary key in %d tables.", len(surrogateT)), surrogate),

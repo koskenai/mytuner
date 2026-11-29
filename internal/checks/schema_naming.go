@@ -98,7 +98,7 @@ func (NamingCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			}
 		}
 		if len(plural) > 0 {
-			add(mytuner.Advice{ID: "naming.plural-table", Level: mytuner.Warn, Title: "Plural table names",
+			add(mytuner.Advice{ID: "naming.plural-table", Level: mytuner.Info, Title: "Plural table names",
 				Message: fmt.Sprintf("%d table names look plural.", len(plural)),
 				Detail:  schemaDetail(fmt.Sprintf("Use singular names for the %d tables.", len(plural)), plural)}, len(plural))
 		}

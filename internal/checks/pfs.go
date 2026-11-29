@@ -27,7 +27,8 @@ const (
 
 // System databases left out of the schema-aware sys queries, as in the Perl.
 const (
-	pfsFilterDB = "(db IS NULL OR db NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys'))"
+	// The statement lists leave out the catalog queries, which are mostly mytuner's own.
+	pfsFilterDB = "(db IS NULL OR db NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) AND query NOT LIKE '%information\\_schema%' AND query NOT LIKE '%performance\\_schema%' AND query NOT LIKE '%`sys`%' AND query NOT LIKE 'SHOW %'"
 	pfsFilterTS = "(table_schema IS NULL OR table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys'))"
 	pfsFilterOS = "(object_schema IS NULL OR object_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys'))"
 )
@@ -336,7 +337,7 @@ func (PFSCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		out = append(out, pfsList(ctx, p, b)...)
 	}
 	out = append(out, pfsErrorStatements(ctx, p)...)
-	out = append(out, pfsFullScanStatements(ctx, p)...)
+	// perl: the same digests come again in the query anti-patterns; anti_patterns.full-scans reports them.
 	for _, b := range pfsBlocksStatements {
 		out = append(out, pfsList(ctx, p, b)...)
 	}
@@ -511,22 +512,4 @@ func pfsErrorStatements(ctx context.Context, p *Probe) []mytuner.Advice {
 		Message: fmt.Sprintf("sys.x$statements_with_errors_or_warnings lists %d statement digest(s) that raised errors or warnings.", len(rows)),
 		Detail:  pfsDetail("Check these statements in the application: a statement that fails or warns on every run wastes work and may hide a bug. Columns: query | last seen.", rows),
 		DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/sys-statements-with-errors-or-warnings.html"}}
-}
-
-// pfsFullScanStatements is the "Top 20 queries with full table scans" block.
-func pfsFullScanStatements(ctx context.Context, p *Probe) []mytuner.Advice {
-	b := pfsBlock{Fail: pfsFail{ID: "pfs.full-scan-statements-query-failed"}, From: "sys.x$statements_with_full_table_scans",
-		Q: "select db, LEFT(query, 120), exec_count from sys.x$statements_with_full_table_scans WHERE " + pfsFilterDB + " order BY exec_count DESC LIMIT 20", Cols: "---", Suffix: " exec(s)"}
-	rows, fail := pfsRows(ctx, p, b)
-	if fail != nil {
-		return []mytuner.Advice{*fail}
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	return []mytuner.Advice{{ID: "pfs.full-scan-statements", Level: mytuner.Todo, Section: pfsSection,
-		Title:   "Queries with full table scans",
-		Message: fmt.Sprintf("sys.x$statements_with_full_table_scans lists %d statement digest(s) that use no index; the top 20 by executions are kept.", len(rows)),
-		Detail:  pfsDetail("Run EXPLAIN on the most frequent of these queries and add an index on the columns of their WHERE and JOIN clauses. Columns: schema | query | executions.", rows),
-		DocRef:  "https://dev.mysql.com/doc/refman/8.4/en/sys-statements-with-full-table-scans.html"}}
 }

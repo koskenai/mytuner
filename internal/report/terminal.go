@@ -105,7 +105,7 @@ func writeAdvice(w io.Writer, a mytuner.Advice, color, showID bool) error {
 		dbTag = paint(color, fmt.Sprintf("[%s]", a.Database), ansiMagenta) + " "
 	}
 	title := paint(color, a.Title, ansiBold)
-	if _, err := fmt.Fprintf(w, "  %s  %s%s: %s\n", tag, dbTag, title, a.Message); err != nil {
+	if _, err := fmt.Fprintf(w, "  %s  %s%s: %s\n", tag, dbTag, title, indentLines(a.Message, 10)); err != nil {
 		return err
 	}
 	if showID && a.ID != "" {
@@ -114,7 +114,7 @@ func writeAdvice(w io.Writer, a mytuner.Advice, color, showID bool) error {
 		}
 	}
 	if a.Detail != "" {
-		if _, err := fmt.Fprintf(w, "          %s %s\n", paint(color, "Detail:", ansiDim), a.Detail); err != nil {
+		if _, err := fmt.Fprintf(w, "          %s %s\n", paint(color, "Detail:", ansiDim), indentLines(a.Detail, 18)); err != nil {
 			return err
 		}
 	}
@@ -298,4 +298,10 @@ func WriteTerminalOptions(w io.Writer, r *mytuner.Report, o TerminalOptions) err
 	}
 	_, err := fmt.Fprintln(w)
 	return err
+}
+
+// indentLines indents every line after the first, so a multi-line message or detail
+// stays under its label.
+func indentLines(s string, n int) string {
+	return strings.ReplaceAll(strings.TrimRight(s, "\n"), "\n", "\n"+strings.Repeat(" ", n))
 }

@@ -18,7 +18,9 @@ func init() { register(AntiPatternsCheck{}) }
 
 func (AntiPatternsCheck) Name() string { return "anti_patterns" }
 
-const antiPatternsExclude = "AND (SCHEMA_NAME IS NULL OR SCHEMA_NAME NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) "
+// The catalog queries are left out: they are mostly mytuner's own.
+const antiPatternsExclude = "AND (SCHEMA_NAME IS NULL OR SCHEMA_NAME NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')) " +
+	"AND DIGEST_TEXT NOT LIKE '%information\\_schema%' AND DIGEST_TEXT NOT LIKE '%performance\\_schema%' AND DIGEST_TEXT NOT LIKE '%`sys`%' AND DIGEST_TEXT NOT LIKE 'SHOW %' "
 
 func (AntiPatternsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	const section = "Query anti-patterns"
