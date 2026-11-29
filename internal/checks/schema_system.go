@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/koskenai/mytuner/pkg/mytuner"
 )
@@ -341,25 +340,18 @@ func sysFilesystems(section string) []mytuner.Advice {
 		if len(fl) >= 4 && strings.HasPrefix(fl[3]+",", "ro,") {
 			continue
 		}
-		var st syscall.Statfs_t
-		if syscall.Statfs(mnt, &st) != nil || st.Blocks == 0 {
+		st, ok := statFS(mnt)
+		if !ok {
 			continue // df leaves out pseudo filesystems with no blocks
 		}
-		var fst syscall.Stat_t
-		if syscall.Stat(mnt, &fst) == nil {
-			if seenDev[uint64(fst.Dev)] {
+		if st.Dev != 0 {
+			if seenDev[st.Dev] {
 				continue // df shows a device once
 			}
-			seenDev[uint64(fst.Dev)] = true
+			seenDev[st.Dev] = true
 		}
 		seenMnt[mnt] = true
-		bs := float64(st.Frsize)
-		if bs == 0 {
-			bs = float64(st.Bsize)
-		}
-		used := float64(st.Blocks-st.Bfree) * bs
-		avail := float64(st.Bavail) * bs
-		total := float64(st.Blocks) * bs
+		used, avail, total := st.Used, st.Avail, st.Total
 		pctUsed := 0
 		if used+avail > 0 {
 			pctUsed = int(math.Ceil(used * 100 / (used + avail)))
@@ -368,8 +360,8 @@ func sysFilesystems(section string) []mytuner.Advice {
 		if pctUsed > 85 {
 			full = append(full, line)
 		}
-		if st.Files > 0 && st.Ffree <= st.Files { // 9p and some FUSE mounts report no real inode counts
-			ip := int(math.Ceil(float64(st.Files-st.Ffree) * 100 / float64(st.Files)))
+		if st.Files > 0 && st.FilesFree <= st.Files { // 9p and some FUSE mounts report no real inode counts
+			ip := int(math.Ceil(float64(st.Files-st.FilesFree) * 100 / float64(st.Files)))
 			line += fmt.Sprintf(", %d%% of inodes", ip)
 			if ip > 85 {
 				inodes = append(inodes, fmt.Sprintf("%s: %d%% of the inodes used", mnt, ip))
