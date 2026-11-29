@@ -3,7 +3,6 @@ package checks
 // Ported from log_file_recommendations and get_log_file_real_path of MySQLTuner-perl.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -30,6 +29,8 @@ const (
 	logsSection = "Error log"
 	// logsMaxLines is $maxlines of the Perl MySQLTuner: the number of log lines read.
 	logsMaxLines = 30000
+	// logsMaxLineLen is the longest error log line that the checks read. A longer line is cut.
+	logsMaxLineLen = 64 * 1024
 	// logsSyslogTail bounds the part of a syslog file read to find the server lines.
 	// perl: Perl greps the whole syslog file; here only its last 16 MB are read.
 	logsSyslogTail = 16 << 20
@@ -216,14 +217,21 @@ func logsReadFile(p *Probe, path string) (lines []string, out []mytuner.Advice, 
 			data = nil
 		}
 	}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for sc.Scan() {
-		l := sc.Text()
+	// The data is in memory, so splitting cannot fail. A line longer than logsMaxLineLen
+	// is cut at that length.
+	for _, raw := range bytes.Split(data, []byte{'\n'}) {
+		raw = bytes.TrimSuffix(raw, []byte{'\r'})
+		if len(raw) > logsMaxLineLen {
+			raw = raw[:logsMaxLineLen]
+		}
+		l := string(raw)
 		if syslog && !logsServerLine.MatchString(l) {
 			continue
 		}
 		lines = append(lines, l)
+	}
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
 	}
 	if syslog && len(lines) > logsMaxLines {
 		lines = lines[len(lines)-logsMaxLines:]

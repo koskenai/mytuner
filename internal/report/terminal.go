@@ -101,6 +101,8 @@ func ColorEnabled(f *os.File) bool {
 }
 
 func writeAdvice(w io.Writer, a mytuner.Advice, color, showID bool) error {
+	a.Title, a.Message, a.Detail = cleanText(a.Title), cleanText(a.Message), cleanText(a.Detail)
+	a.Database, a.DocRef, a.ID = cleanText(a.Database), cleanText(a.DocRef), cleanText(a.ID)
 	tag := paint(color, levelTag(a.Level), levelStyle(a.Level)...)
 	dbTag := ""
 	if a.Database != "" {

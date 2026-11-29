@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/koskenai/mytuner/internal/my"
 	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
@@ -67,18 +68,36 @@ func (DatabasesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	}
 
 	// One row per database. The Perl runs these queries once per database; grouping gives the same values.
+	// With -schema-limit the rows come from the first SchemaLimit tables only.
+	src := "information_schema.TABLES WHERE TABLE_SCHEMA NOT IN " + skip
+	read := ""
+	if p.SchemaLimit > 0 {
+		src = "(SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, ENGINE, TABLE_COLLATION, TABLE_TYPE FROM information_schema.TABLES " +
+			"WHERE TABLE_SCHEMA NOT IN " + skip + " ORDER BY TABLE_SCHEMA, TABLE_NAME" + schemaLimitSQL(p) + ") t"
+		if n, err := p.One(ctx, "SELECT COUNT(*) FROM "+src); err == nil {
+			read = schemaLimitNote(p, int(num(n)))
+		}
+	}
 	per, err := schemaRows(ctx, p, "SELECT TABLE_SCHEMA, SUM(TABLE_ROWS), SUM(DATA_LENGTH), SUM(INDEX_LENGTH), SUM(DATA_LENGTH+INDEX_LENGTH), "+
 		"COUNT(DISTINCT ENGINE), COUNT(TABLE_NAME), COUNT(DISTINCT TABLE_COLLATION), SUM(TABLE_TYPE = 'BASE TABLE'), SUM(TABLE_TYPE = 'VIEW'), "+
 		"GROUP_CONCAT(DISTINCT ENGINE ORDER BY ENGINE SEPARATOR ', ') "+
-		"FROM information_schema.TABLES WHERE TABLE_SCHEMA NOT IN "+skip+" GROUP BY TABLE_SCHEMA ORDER BY TABLE_SCHEMA", 11)
+		"FROM "+src+" GROUP BY TABLE_SCHEMA ORDER BY TABLE_SCHEMA", 11)
 	if err != nil {
 		return append(out, queryFailed("databases.per-database-query-failed", section, "the size of each database", err))
+	}
+	colWhere := "TABLE_SCHEMA NOT IN " + skip
+	if p.SchemaLimit > 0 {
+		names := []string{"''"}
+		for _, r := range per {
+			names = append(names, my.QuoteLiteral(r[0]))
+		}
+		colWhere = "TABLE_SCHEMA IN (" + strings.Join(names, ", ") + ")"
 	}
 	type colInfo struct{ charsets, colls []string }
 	cols := map[string]colInfo{}
 	if rows, err := schemaRows(ctx, p, "SELECT TABLE_SCHEMA, GROUP_CONCAT(DISTINCT CHARACTER_SET_NAME ORDER BY CHARACTER_SET_NAME SEPARATOR ','), "+
 		"GROUP_CONCAT(DISTINCT COLLATION_NAME ORDER BY COLLATION_NAME SEPARATOR ',') FROM information_schema.COLUMNS "+
-		"WHERE TABLE_SCHEMA NOT IN "+skip+" GROUP BY TABLE_SCHEMA", 3); err != nil {
+		"WHERE "+colWhere+" GROUP BY TABLE_SCHEMA", 3); err != nil {
 		out = append(out, queryFailed("databases.columns-query-failed", section, "the column charsets", err))
 	} else {
 		split := func(s string) []string {
@@ -127,7 +146,7 @@ func (DatabasesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if len(inv) > 0 {
 		out = append(out, mytuner.Advice{ID: "databases.per-database", Level: mytuner.Info, Section: section,
 			Title:   "Database sizes",
-			Message: fmt.Sprintf("%d databases hold tables or views.", len(inv)),
+			Message: fmt.Sprintf("%d databases hold tables or views.%s", len(inv), read),
 			Detail:  schemaList(inv), DocRef: schemaDocTables})
 	}
 	if len(noTables) > 0 {

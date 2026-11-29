@@ -35,6 +35,21 @@ const (
 	sysDocFS = "https://docs.kernel.org/admin-guide/sysctl/fs.html"
 )
 
+// sysRAM is the RAM size test of system_recommendations. It needs the memory size.
+func sysRAM(p *Probe, section string) []mytuner.Advice {
+	if !p.MemoryKnown {
+		return nil
+	}
+	if p.PhysicalMemory >= 1.5*1024*1024*1024 {
+		return []mytuner.Advice{{ID: "system.ram-ok", Level: mytuner.OK, Section: section,
+			Title: "RAM", Message: fmt.Sprintf("The host has %s of RAM, at least 1.5 GB.", hrBytes(p.PhysicalMemory))}}
+	}
+	return []mytuner.Advice{{ID: "system.low-ram", Level: mytuner.Warn, Section: section,
+		Title:   "Less than 1.5 GB of RAM",
+		Message: fmt.Sprintf("The host has %s of RAM, less than 1.5 GB.", hrBytes(p.PhysicalMemory)),
+		Detail:  "Give the Linux server 1.5 to 2 GB of RAM or more."}}
+}
+
 func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	const section = "System"
 	if !p.Local || p.Flavor.Managed {
@@ -46,11 +61,13 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		if p.MemoryKnown {
 			ram = hrBytes(p.PhysicalMemory)
 		}
-		return []mytuner.Advice{{ID: "system.remote", Level: mytuner.Info, Section: section,
+		out := []mytuner.Advice{{ID: "system.remote", Level: mytuner.Info, Section: section,
 			Title:   "Local system checks skipped",
 			Message: fmt.Sprintf("The server runs on %s, so the host checks are skipped. Run mytuner with -os-inspect on the database host to get them.", kind),
 			Detail: fmt.Sprintf("Host name: %s\nOperating system: %s\nCPU architecture: %s\nPhysical memory: %s\nDatabase uptime: %s",
 				dash(p.V("hostname")), dash(p.V("version_compile_os")), dash(p.V("version_compile_machine")), ram, prettyUptime(p.SN("Uptime")))}}
+		// The remote branch of the Perl also rates the RAM when --forcemem gives it.
+		return append(out, sysRAM(p, section)...)
 	}
 	if runtime.GOOS != "linux" {
 		return []mytuner.Advice{{ID: "system.not-linux", Level: mytuner.Info, Section: section,
@@ -109,17 +126,7 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			Message: "The host has only one CPU core, shared by the database and everything else.",
 			Detail:  "Add CPUs to the database server."})
 	}
-	if p.MemoryKnown {
-		if p.PhysicalMemory >= 1.5*1024*1024*1024 {
-			out = append(out, mytuner.Advice{ID: "system.ram-ok", Level: mytuner.OK, Section: section,
-				Title: "RAM", Message: fmt.Sprintf("The host has %s of RAM, at least 1.5 GB.", hrBytes(p.PhysicalMemory))})
-		} else {
-			out = append(out, mytuner.Advice{ID: "system.low-ram", Level: mytuner.Warn, Section: section,
-				Title:   "Less than 1.5 GB of RAM",
-				Message: fmt.Sprintf("The host has %s of RAM, less than 1.5 GB.", hrBytes(p.PhysicalMemory)),
-				Detail:  "Give the Linux server 1.5 to 2 GB of RAM or more."})
-		}
-	}
+	out = append(out, sysRAM(p, section)...)
 	if container {
 		return out
 	}

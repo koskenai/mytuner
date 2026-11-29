@@ -8,14 +8,19 @@ import (
 	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
-// mdEscape escapes pipes and replaces newlines with spaces so s stays in one table cell.
+// mdEscape keeps s in one table cell. It replaces newlines with spaces, makes control
+// characters visible (cleanText) and escapes the characters that can break the table or
+// the page: a backslash (it can cancel the escape of a pipe), the pipe, and < and > (an
+// HTML comment or tag can hide the rest of the report).
 func mdEscape(s string) string {
-	s = strings.ReplaceAll(s, "|", "\\|")
 	s = strings.ReplaceAll(s, "\r\n", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
-	return s
+	s = cleanText(s)
+	return mdReplacer.Replace(s)
 }
+
+var mdReplacer = strings.NewReplacer(`\`, `\\`, "|", `\|`, "<", "&lt;", ">", "&gt;")
 
 // WriteMarkdown writes the report as Markdown for a PR or issue. It prints a title,
 // grade, and summary, then one table per Section in first-seen order. Detail and
@@ -101,7 +106,7 @@ func WriteMarkdownVersion(w io.Writer, r *mytuner.Report, version string) (err e
 			return err
 		}
 		for _, s := range subs {
-			if _, err := fmt.Fprintf(w, "**%s**\n", s.title); err != nil {
+			if _, err := fmt.Fprintf(w, "**%s**\n", mdEscape(s.title)); err != nil {
 				return err
 			}
 			for _, l := range s.lines {

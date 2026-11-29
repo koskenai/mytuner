@@ -31,7 +31,7 @@ func WriteDiff(w io.Writer, d mytuner.Diff, color bool) error {
 			return err
 		}
 		for _, c := range g.items {
-			if _, err := fmt.Fprintf(w, "  %s  %s%s  %s\n", changeTag(c, color), dbPrefix(c.Database, color), c.ID, c.Title); err != nil {
+			if _, err := fmt.Fprintf(w, "  %s  %s%s  %s\n", changeTag(c, color), dbPrefix(cleanText(c.Database), color), cleanText(c.ID), cleanText(c.Title)); err != nil {
 				return err
 			}
 		}
