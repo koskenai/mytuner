@@ -68,7 +68,11 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	other := statsOtherProcessMemory(p)
 	var mem []string
 	if p.MemoryKnown {
-		mem = append(mem, "Physical memory: "+hrBytes(p.PhysicalMemory))
+		if h := p.Host; h != nil && h.MemTotal > 0 {
+			mem = append(mem, "Host RAM: "+hrBytes(float64(h.MemTotal)), "Memory budget of the server: "+hrBytes(p.PhysicalMemory))
+		} else {
+			mem = append(mem, "Physical memory: "+hrBytes(p.PhysicalMemory))
+		}
 	}
 	mem = append(mem, "Max server memory: "+hrBytes(p.C("max_peak_memory")))
 	if p.Local {
@@ -122,7 +126,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		return mytuner.Warn
 	}
-	usedMsg := fmt.Sprintf("The maximum memory use of the server until now is %s (%.2f%% of RAM).", hrBytes(p.C("max_used_memory")), p.C("pct_max_used_memory"))
+	usedMsg := fmt.Sprintf("The maximum memory use of the server until now is %s (%.2f%% of %s).", hrBytes(p.C("max_used_memory")), p.C("pct_max_used_memory"), p.ramName())
 	m := strings.ToLower(p.V("version_compile_machine"))
 	is32 := m != "" && !strings.Contains(m, "64") && m != "s390x"
 	switch {
@@ -139,7 +143,7 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		add(mytuner.Advice{ID: "stats.memory-used-ok", Level: mytuner.OK, Title: "Memory used", Message: usedMsg})
 	}
 	if p.MemoryKnown {
-		possible := fmt.Sprintf("The most memory the server can use is %s (%.2f%% of RAM).", hrBytes(p.C("max_peak_memory")), p.C("pct_max_physical_memory"))
+		possible := fmt.Sprintf("The most memory the server can use is %s (%.2f%% of %s).", hrBytes(p.C("max_peak_memory")), p.C("pct_max_physical_memory"), p.ramName())
 		if p.C("pct_max_physical_memory") > 85 {
 			add(mytuner.Advice{ID: "stats.memory-possible-high", Level: memLevel(p.C("pct_max_physical_memory")), Title: "High possible memory use",
 				Message: possible, Detail: "Reduce the memory use of the server for system stability. Lower max_connections or the per-thread buffers."})
@@ -148,11 +152,11 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 		if p.PhysicalMemory < p.C("max_peak_memory")+other {
 			add(mytuner.Advice{ID: "stats.memory-overall-exceeds-ram", Level: mytuner.Bad, Title: "Memory use above RAM",
-				Message: fmt.Sprintf("The server memory (%s) plus other processes (%s) exceeds RAM (%s).", hrBytes(p.C("max_peak_memory")), hrBytes(other), hrBytes(p.PhysicalMemory)),
+				Message: fmt.Sprintf("The server memory (%s) plus other processes (%s) exceeds %s (%s).", hrBytes(p.C("max_peak_memory")), hrBytes(other), p.ramName(), hrBytes(p.PhysicalMemory)),
 				Detail:  "Dedicate this server to the database for the highest performance."})
 		} else {
 			add(mytuner.Advice{ID: "stats.memory-overall-ok", Level: mytuner.OK, Title: "Memory fits in RAM",
-				Message: fmt.Sprintf("The server memory (%s) plus other processes (%s) fits in RAM (%s).", hrBytes(p.C("max_peak_memory")), hrBytes(other), hrBytes(p.PhysicalMemory))})
+				Message: fmt.Sprintf("The server memory (%s) plus other processes (%s) fits in %s (%s).", hrBytes(p.C("max_peak_memory")), hrBytes(other), p.ramName(), hrBytes(p.PhysicalMemory))})
 		}
 	}
 
@@ -533,6 +537,9 @@ func statsOtherProcessMemory(p *Probe) float64 {
 	if !p.Local {
 		return 0
 	}
+	if h := p.Host; h != nil && h.MemTotal > 0 {
+		return hostOtherMemory(h)
+	}
 	dirs, err := filepath.Glob("/proc/[0-9]*")
 	if err != nil {
 		return 0
@@ -579,4 +586,18 @@ func statsDetailList(lines []string) string {
 		return strings.Join(lines, "\n")
 	}
 	return strings.Join(lines[:10], "\n") + fmt.Sprintf("\n... and %d more", len(lines)-10)
+}
+
+// hostOtherMemory is the memory of the other processes that the server must share. On a shared
+// host the budget already leaves it out, so it is 0. A cgroup limit below the RAM leaves room for
+// the other processes, so only the part above that room counts.
+func hostOtherMemory(h *mytuner.Host) float64 {
+	if !h.Dedicated {
+		return 0
+	}
+	room := float64(h.MemTotal) - float64(h.OtherRSS)
+	if d := float64(h.Budget) - room; d > 0 {
+		return d
+	}
+	return 0
 }

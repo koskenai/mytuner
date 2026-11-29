@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/koskenai/mytuner/internal/target"
 )
 
 // Options says how to connect.
@@ -27,6 +29,9 @@ type Options struct {
 	Socket       string
 	User         string
 	DefaultsFile string // my.cnf style file. Empty reads ~/.my.cnf when it exists
+	// Password, when set, wins over the defaults file and MYSQL_PWD. The CLI never sets it: only
+	// -container-auth fills it from the container.
+	Password string
 	// StatementTimeout limits each query. Zero means 30 seconds. A negative value turns the limit off.
 	StatementTimeout time.Duration
 }
@@ -42,6 +47,8 @@ type Conn struct {
 	// Local is true when the connection goes through a Unix socket or to localhost and the
 	// server host name or data directory is on this host.
 	Local bool
+	// PID is the server process at the other end of a Unix socket, 0 when it is not known.
+	PID int
 }
 
 // defaultSockets are tried in order when no host, socket or DSN is given.
@@ -90,6 +97,9 @@ func Config(o Options) (*mysql.Config, error) {
 		}
 	}
 	cfg.Passwd = d["password"]
+	if o.Password != "" {
+		cfg.Passwd = o.Password
+	}
 	if p, ok := os.LookupEnv("MYSQL_PWD"); ok && cfg.Passwd == "" {
 		cfg.Passwd = p
 	}
@@ -178,6 +188,18 @@ func Connect(ctx context.Context, o Options) (*Conn, error) {
 	}
 	cfg.AllowNativePasswords = true
 	cfg.InterpolateParams = true
+	// A Unix socket gives the process at the other end: the server.
+	peer := 0
+	if cfg.Net == "unix" {
+		mysql.RegisterDialContext("unix", func(ctx context.Context, addr string) (net.Conn, error) {
+			var d net.Dialer
+			c, err := d.DialContext(ctx, "unix", addr)
+			if err == nil {
+				peer = target.PeerPID(c)
+			}
+			return c, err
+		})
+	}
 	// NewConnector keeps cfg.TLS, which a DSN text cannot carry.
 	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
@@ -195,7 +217,7 @@ func Connect(ctx context.Context, o Options) (*Conn, error) {
 		db.Close()
 		return nil, err
 	}
-	cn := &Conn{db: db, c: c, Target: cfg.Addr}
+	cn := &Conn{db: db, c: c, Target: cfg.Addr, PID: peer}
 	loopback := cfg.Net == "unix" || strings.HasPrefix(cfg.Addr, "127.0.0.1:") || strings.HasPrefix(cfg.Addr, "localhost:") || strings.HasPrefix(cfg.Addr, "[::1]:")
 	var raw, comment string
 	if err := c.QueryRowContext(ctx, "SELECT VERSION(), @@version_comment").Scan(&raw, &comment); err != nil {
@@ -210,6 +232,10 @@ func Connect(ctx context.Context, o Options) (*Conn, error) {
 		if err := c.QueryRowContext(ctx, "SELECT @@hostname, @@datadir").Scan(&hostname, &datadir); err == nil {
 			cn.Local = sameHost(hostname.String, datadir.String)
 		}
+	}
+	// The peer of a Unix socket is a process of this host, also in a container.
+	if peer > 0 {
+		cn.Local = true
 	}
 	// Best effort: a hosted service or an old server may refuse one of these.
 	_, _ = c.ExecContext(ctx, "SET SESSION TRANSACTION READ ONLY")

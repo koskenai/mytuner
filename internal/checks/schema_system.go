@@ -39,6 +39,20 @@ func sysRAM(p *Probe, section string) []mytuner.Advice {
 	if !p.MemoryKnown {
 		return nil
 	}
+	if h := p.Host; h != nil && h.MemTotal > 0 {
+		fix := "Give the server 1.5 to 2 GB of memory or more."
+		if h.MemLimit > 0 && h.MemLimit == h.Budget {
+			fix = "Raise the memory limit of the server cgroup or container to 1.5 to 2 GB or more."
+		}
+		if p.PhysicalMemory >= 1.5*1024*1024*1024 {
+			return []mytuner.Advice{{ID: "system.ram-ok", Level: mytuner.OK, Section: section,
+				Title: "RAM", Message: fmt.Sprintf("The memory budget of the server is %s, at least 1.5 GB.", hrBytes(p.PhysicalMemory))}}
+		}
+		return []mytuner.Advice{{ID: "system.low-ram", Level: mytuner.Warn, Section: section,
+			Title:   "Less than 1.5 GB of memory",
+			Message: fmt.Sprintf("The memory budget of the server is %s, less than 1.5 GB.", hrBytes(p.PhysicalMemory)),
+			Detail:  fix}}
+	}
 	if p.PhysicalMemory >= 1.5*1024*1024*1024 {
 		return []mytuner.Advice{{ID: "system.ram-ok", Level: mytuner.OK, Section: section,
 			Title: "RAM", Message: fmt.Sprintf("The host has %s of RAM, at least 1.5 GB.", hrBytes(p.PhysicalMemory))}}
@@ -104,7 +118,11 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		}
 	}
 	if p.MemoryKnown {
-		info = append(info, "Physical memory: "+hrBytes(p.PhysicalMemory))
+		if h := p.Host; h != nil && h.MemTotal > 0 {
+			info = append(info, "Host RAM: "+hrBytes(float64(h.MemTotal)), "Memory budget of the server: "+hrBytes(p.PhysicalMemory))
+		} else {
+			info = append(info, "Physical memory: "+hrBytes(p.PhysicalMemory))
+		}
 	}
 	if p.SN("Uptime") > 0 {
 		info = append(info, "Database uptime: "+prettyUptime(p.SN("Uptime")))
@@ -131,7 +149,9 @@ func (SystemCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 
 	// Memory of the other processes.
-	if p.MemoryKnown {
+	if h := p.Host; h != nil && h.MemTotal > 0 {
+		out = append(out, sysHostMemory(h, section)...)
+	} else if p.MemoryKnown {
 		omem := sysOtherProcessMemory()
 		share := fmt.Sprintf("%s%% (%s of %s)", pctS(omem, p.PhysicalMemory), hrBytesRnd(omem), hrBytesRnd(p.PhysicalMemory))
 		if 0.15*p.PhysicalMemory < omem {
@@ -464,4 +484,32 @@ func sysKernel(p *Probe, section string) []mytuner.Advice {
 func sysIsUint(s string) bool {
 	_, err := strconv.ParseUint(s, 10, 64)
 	return err == nil && s != ""
+}
+
+// sysHostMemory rates the memory of the other processes when mytuner knows the server process.
+// It compares them with the RAM of the host and gives the budget that the memory advice uses.
+func sysHostMemory(h *mytuner.Host, section string) []mytuner.Advice {
+	total := float64(h.MemTotal)
+	share := fmt.Sprintf("%s%% (%s of %s)", pctS(float64(h.OtherRSS), total), hrBytesRnd(float64(h.OtherRSS)), hrBytesRnd(total))
+	detail := []string{"Host RAM: " + hrBytes(total)}
+	if h.MemLimit > 0 {
+		detail = append(detail, "Memory limit of the server cgroup: "+hrBytes(float64(h.MemLimit)))
+	}
+	if h.CPULimit > 0 {
+		detail = append(detail, fmt.Sprintf("CPU limit of the server cgroup: %.2f CPUs", h.CPULimit))
+	}
+	detail = append(detail, "Other processes: "+hrBytes(float64(h.OtherRSS)), "Memory budget of the server: "+hrBytes(float64(h.Budget)))
+	for _, o := range h.Others {
+		detail = append(detail, fmt.Sprintf("  %s: %s", o.Name, hrBytesRnd(float64(o.RSS))))
+	}
+	if h.Dedicated {
+		return []mytuner.Advice{{ID: "system.other-processes-memory-ok", Level: mytuner.Info, Section: section,
+			Title:   "Dedicated host",
+			Message: fmt.Sprintf("Processes outside the server use less than 15%% of the RAM: %s. The memory advice uses %s.", share, hrBytesRnd(float64(h.Budget))),
+			Detail:  strings.Join(detail, "\n")}}
+	}
+	return []mytuner.Advice{{ID: "system.other-processes-memory", Level: mytuner.Warn, Section: section,
+		Title:   "Shared host",
+		Message: fmt.Sprintf("Processes outside the server use more than 15%% of the RAM: %s. The memory advice uses the rest, %s.", share, hrBytesRnd(float64(h.Budget))),
+		Detail:  strings.Join(append(detail, "Give the database a dedicated host, or keep the memory settings inside the budget. The OOM killer can stop mysqld."), "\n")}}
 }

@@ -48,6 +48,12 @@ A remote server:
 MYSQL_PWD=secret mytuner -host db.example.com -user tuner -forcemem 32G
 ```
 
+A server in a Docker container, from the Docker host, as root. mytuner finds the socket of the server inside the container. The official MySQL and MariaDB images give root a password only, so `-container-auth` reads it from the container:
+
+```bash
+mytuner -container shop-db -container-auth -os-inspect
+```
+
 A defaults file keeps the password off the command line and out of the environment:
 
 ```bash
@@ -69,6 +75,9 @@ password = secret
 | `-host`, `-port`, `-socket`, `-user` | local socket, `3306` | Build the connection from parts. With no host and no socket, mytuner tries the usual socket paths, then `127.0.0.1` |
 | `-defaults-file` | `~/.my.cnf` | Read `user`, `password`, `host`, `port` and `socket` from the `[client]`, `[mysql]` and `[mytuner]` sections. `MYSQL_PWD` also gives the password |
 | `-os-inspect` | off | Read host memory, swap, sysctl, file systems, the error log and certificate files. Linux only. Run it on the database host |
+| `-container` | | Name or ID of a Docker container that runs the server. mytuner reads the container from the Docker API and connects to the socket of the server inside it. Run it as root on the Docker host |
+| `-container-auth` | off | With `-container`: connect as root with the root password of the container (`MARIADB_ROOT_PASSWORD`, `MYSQL_ROOT_PASSWORD` or the `_FILE` form). The password stays in memory and is not in the report |
+| `-docker-socket` | `/var/run/docker.sock` | Unix socket of the Docker API |
 | `-forcemem`, `-forceswap` | | Host RAM and swap of a remote server, such as `16G` or `16384` (MB). Without them the memory advice says that the RAM is unknown |
 | `-verbose` | off | Add the inventory lists of performance_schema and sys: top users, hosts, statements, files and waits |
 | `-schema-limit` | `0` | Read at most this many tables in the schema checks. `0` means no limit |
@@ -89,6 +98,15 @@ Exit codes:
 - `0`: the analysis finished with no finding at the `-fail-on` level.
 - `1`: at least one finding is at the `-fail-on` level or worse.
 - `2`: mytuner failed, for example a bad flag or no connection.
+
+## Memory budget
+
+With `-os-inspect`, mytuner finds the server process: the peer of the Unix socket, or the process of the container. It then reads:
+
+- The memory and CPU limits of the cgroup of the server and of its parent cgroups. A container limit is the limit of the server, not the RAM of the host.
+- The resident memory of the processes outside the server, by cgroup. Other database instances on the host count here.
+
+The host is dedicated when the other processes use at most 15% of the RAM. The memory advice then uses the cgroup limit, or the RAM when there is no limit. On a shared host it uses the RAM less the other processes, when that is lower. The JSON report gives these values in `host`: `mem_total`, `mem_limit`, `cpu_limit`, `other_rss`, `budget`, `dedicated` and the 5 largest `others`. With `-container` it also gives `container`, `image` and the published `ports`.
 
 ## What it checks
 

@@ -36,6 +36,11 @@ type Probe struct {
 	Calc         map[string]float64
 
 	OS osinspect.Inspector // never nil: NoopInspector when no OS facts exist
+	// Host is the server process and its memory budget, nil when mytuner did not find it.
+	Host *mytuner.Host
+	// Root is the root of the file system of the server. Path adds it to a path that the
+	// server gives, such as the error log.
+	Root string
 	// PhysicalMemory and SwapMemory are bytes. MemoryKnown is false when the server is
 	// remote and -forcemem was not given; checks that size memory then say so.
 	PhysicalMemory float64
@@ -193,3 +198,20 @@ func (p *Probe) One(ctx context.Context, q string) (string, error) { return p.DB
 
 // Query runs a query and returns the columns and rows.
 func (p *Probe) Query(ctx context.Context, q string) (*my.Result, error) { return p.DB.Query(ctx, q) }
+
+// Path returns a path of the server as mytuner sees it: below Root for a server in a container.
+func (p *Probe) Path(path string) string {
+	if p.Root == "" || !strings.HasPrefix(path, "/") {
+		return path
+	}
+	return p.Root + path
+}
+
+// ramName names the memory that PhysicalMemory holds: "RAM", or "the memory budget" when mytuner
+// knows the server process and sizes it by its budget.
+func (p *Probe) ramName() string {
+	if p.Host != nil && p.Host.MemTotal > 0 {
+		return "the memory budget"
+	}
+	return "RAM"
+}

@@ -217,7 +217,7 @@ func sslLocalCertificates(p *Probe) []mytuner.Advice {
 			}
 			inDatadir = strings.HasPrefix(absP, absDD) || strings.HasPrefix(path, filepath.Clean(dd))
 		}
-		data, err := sslReadCertFile(path)
+		data, err := sslReadCertFile(p.Path(path))
 		if err != nil {
 			missing := os.IsNotExist(err)
 			what := "is not readable"

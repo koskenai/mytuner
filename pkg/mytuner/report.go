@@ -16,6 +16,15 @@ type Options struct {
 	DefaultsFile string
 	// OSInspect collects OS facts (Linux only). Use it only on the database host.
 	OSInspect bool
+	// Container names a Docker container that runs the server. mytuner reads the container from
+	// the Docker API on DockerSocket (default /var/run/docker.sock) and connects to the Unix
+	// socket of the server inside the container.
+	Container    string
+	DockerSocket string
+	// ContainerAuth connects as root with the root password of the container: the variable
+	// MARIADB_ROOT_PASSWORD or MYSQL_ROOT_PASSWORD, or the file of its _FILE form. The password
+	// stays in memory. It is not in the report.
+	ContainerAuth bool
 	// ForceMem and ForceSwap give the host RAM and swap in bytes when the server is remote.
 	ForceMem  uint64
 	ForceSwap uint64
@@ -49,6 +58,9 @@ type Report struct {
 	// Topology and Flavor describe the analyzed server. Both are best-effort and may be nil.
 	Topology *Topology `json:"topology,omitempty"`
 	Flavor   *Flavor   `json:"flavor,omitempty"`
+	// Host is the server process on this host and its memory budget. It is set when OS
+	// inspection is on and mytuner finds the server process.
+	Host *Host `json:"host,omitempty"`
 	// Ignored counts the findings dropped by Options.Ignore.
 	Ignored int `json:"ignored,omitempty"`
 }

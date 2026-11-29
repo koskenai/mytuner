@@ -54,6 +54,12 @@ func (LogsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		return out
 	}
 	logPath := p.V("log_error")
+	if h := p.Host; h != nil && h.Container != "" && !hasPFS && (logPath == "" || logPath == "stderr") {
+		add(mytuner.Advice{ID: "logs.container-output", Level: mytuner.Info, Title: "Error log in the container output",
+			Message: fmt.Sprintf("log_error is not a file, so the server writes the error log to the output of container %s.", h.Container),
+			Detail:  "Read it with docker logs " + h.Container + ".", DocRef: p.docVar("log_error")})
+		return out
+	}
 	if p.Local {
 		logPath = logsRealPath(p, logPath)
 	}
@@ -100,7 +106,7 @@ func (LogsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			Message: "log_error is stderr, which mytuner cannot read.",
 			Detail:  "Set log_error to a file, or read the log of the service manager or container.", DocRef: p.docVar("log_error")})
 		return out
-	case logsIsFile(logPath):
+	case logsIsFile(p, logPath):
 		var a []mytuner.Advice
 		var ok bool
 		lines, a, ok = logsReadFile(p, logPath)
@@ -116,11 +122,11 @@ func (LogsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	return append(out, logsScan(p, logPath, lines)...)
 }
 
-func logsIsFile(path string) bool {
+func logsIsFile(p *Probe, path string) bool {
 	if path == "" {
 		return false
 	}
-	fi, err := os.Stat(path)
+	fi, err := os.Stat(p.Path(path))
 	return err == nil && fi.Mode().IsRegular()
 }
 
@@ -131,7 +137,7 @@ func logsRealPath(p *Probe, file string) string {
 	// perl: Perl tests a relative log_error such as ./host.err against its own working
 	// directory; the server writes it in the data directory, so it is resolved there.
 	if file != "" && file != "stderr" && !filepath.IsAbs(file) && datadir != "" {
-		if f := filepath.Join(datadir, file); logsIsFile(f) {
+		if f := filepath.Join(datadir, file); logsIsFile(p, f) {
 			return f
 		}
 	}
@@ -142,14 +148,14 @@ func logsRealPath(p *Probe, file string) string {
 	cands = append(cands, "/var/log/mysql.log", "/var/log/mysqld.log",
 		"/var/log/mysql/"+host+".err", "/var/log/mysql/"+host+".log", "/var/log/mysql/mysql_error.log")
 	for _, c := range cands {
-		if logsIsFile(c) {
+		if logsIsFile(p, c) {
 			return c
 		}
 	}
 	for _, c := range []string{"/var/log/syslog", "/var/log/messages"} {
-		if f, err := os.Open(c); err == nil {
+		if f, err := os.Open(p.Path(c)); err == nil {
 			f.Close()
-			if logsIsFile(c) {
+			if logsIsFile(p, c) {
 				return c
 			}
 		}
@@ -164,7 +170,7 @@ var logsServerLine = regexp.MustCompile(`(?i)mysqld|mariadb`)
 func logsReadFile(p *Probe, path string) (lines []string, out []mytuner.Advice, ok bool) {
 	const s = logsSection
 	add := func(a mytuner.Advice) { a.Section = s; out = append(out, a) }
-	fi, err := os.Stat(path)
+	fi, err := os.Stat(p.Path(path))
 	if err != nil {
 		add(mytuner.Advice{ID: "logs.file-missing", Level: mytuner.Warn, Title: "Error log not found",
 			Message: fmt.Sprintf("The error log %s does not exist.", path), DocRef: p.docVar("log_error")})
@@ -190,7 +196,7 @@ func logsReadFile(p *Probe, path string) (lines []string, out []mytuner.Advice, 
 	} else {
 		tail = logsSyslogTail
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(p.Path(path))
 	if err != nil {
 		add(mytuner.Advice{ID: "logs.file-unreadable", Level: mytuner.Warn, Title: "Error log not readable",
 			Message: fmt.Sprintf("The error log %s is not readable: %v.", path, err)})

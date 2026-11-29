@@ -39,6 +39,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	socket := fs.String("socket", "", "Unix socket path")
 	user := fs.String("user", "", "user (default: the defaults file, then $USER)")
 	defaultsFile := fs.String("defaults-file", "", "my.cnf style file with user, password, host, port or socket in [client]. Default ~/.my.cnf. The password can also come from MYSQL_PWD")
+	container := fs.String("container", "", "name or ID of a Docker container that runs the server. mytuner reads it from the Docker API and connects to the socket of the server inside it. Run as root on the Docker host")
+	containerAuth := fs.Bool("container-auth", false, "with -container: connect as root with the root password of the container (MARIADB_ROOT_PASSWORD, MYSQL_ROOT_PASSWORD or the _FILE form). The password stays in memory")
+	dockerSocket := fs.String("docker-socket", "/var/run/docker.sock", "Unix socket of the Docker API, for -container")
 	forceMem := fs.String("forcemem", "", "host RAM when the server is remote, such as 16G or 16384 (MB)")
 	forceSwap := fs.String("forceswap", "", "host swap when the server is remote, such as 2G or 2048 (MB)")
 	verbose := fs.Bool("verbose", false, "add the inventory lists of performance_schema and sys (top users, hosts, statements, files, waits)")
@@ -168,6 +171,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		User:             *user,
 		DefaultsFile:     *defaultsFile,
 		OSInspect:        *osInspect,
+		Container:        *container,
+		DockerSocket:     *dockerSocket,
+		ContainerAuth:    *containerAuth,
 		ForceMem:         mem,
 		ForceSwap:        swap,
 		SchemaLimit:      *schemaLimit,

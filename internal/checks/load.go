@@ -19,6 +19,11 @@ type LoadOptions struct {
 	ForceMem    float64 // bytes; 0 = read the host
 	ForceSwap   float64
 	SchemaLimit int
+	// Host is the server process and its memory budget, nil when mytuner did not find the process.
+	Host *mytuner.Host
+	// Root is the root of the file system of the server, such as /proc/123/root for a container.
+	// Empty means the file system of mytuner.
+	Root string
 }
 
 var engineLine = regexp.MustCompile(`^([a-zA-Z_]+)\s+(\S+)`)
@@ -27,7 +32,7 @@ var engineLine = regexp.MustCompile(`^([a-zA-Z_]+)\s+(\S+)`)
 // get_all_vars, reads the host memory (os_setup), detects the flavor and topology and runs
 // calculations. It fails only when SHOW GLOBAL VARIABLES or SHOW GLOBAL STATUS fails.
 func Load(ctx context.Context, db Querier, ver my.Version, o LoadOptions) (*Probe, error) {
-	p := &Probe{DB: db, Ver: ver, OS: o.OS, Calc: map[string]float64{}, Repl: map[string]string{}, Replicas: map[string]string{}, SchemaLimit: o.SchemaLimit}
+	p := &Probe{DB: db, Ver: ver, OS: o.OS, Calc: map[string]float64{}, Repl: map[string]string{}, Replicas: map[string]string{}, SchemaLimit: o.SchemaLimit, Host: o.Host, Root: o.Root}
 	if p.OS == nil {
 		p.OS = osinspect.NoopInspector{}
 	}
@@ -207,6 +212,15 @@ func (p *Probe) loadMemory(o LoadOptions) {
 	}
 	// The OS memory is the memory of this host, so it applies only to a local server.
 	if p.OS == nil || !p.Local {
+		return
+	}
+	// With the server process known, the size is its budget: the cgroup limit of the server,
+	// less the other processes on a shared host.
+	if h := p.Host; h != nil && h.MemTotal > 0 {
+		p.PhysicalMemory, p.MemoryKnown = float64(h.Budget), true
+		if m, err := p.OS.Memory(); err == nil {
+			p.SwapMemory = float64(m.SwapBytes)
+		}
 		return
 	}
 	m, err := p.OS.Memory()
