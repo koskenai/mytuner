@@ -86,9 +86,12 @@ func (DeprecatedCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 				continue
 			}
 			ver := fmt.Sprintf("%d.%d.%d", e.Removed[0], e.Removed[1], e.Removed[2])
-			out = append(out, mytuner.Advice{ID: e.ID, Level: mytuner.Warn, Section: section, Title: "Removed InnoDB variable",
-				Message: fmt.Sprintf("The InnoDB variable %s (value %s) is removed in %s %s.", e.Var, dash(v), product, ver),
-				Detail:  fmt.Sprintf("Remove %s from your configuration. %s", e.Var, e.Note), DocRef: p.docVar(e.Var)})
+			// perl: badprint "removed". The server still has the variable, so in this version
+			// it is only deprecated (MySQL 9.x keeps innodb_log_file_size, for example), and
+			// it can be the default value. It is Info here.
+			out = append(out, mytuner.Advice{ID: e.ID, Level: mytuner.Info, Section: section, Title: "Deprecated InnoDB variable",
+				Message: fmt.Sprintf("The InnoDB variable %s (value %s) is deprecated from %s %s, but the server still has it.", e.Var, dash(v), product, ver),
+				Detail:  fmt.Sprintf("Remove %s from your configuration if it is set there. %s", e.Var, e.Note), DocRef: p.docVar(e.Var)})
 		}
 	}
 

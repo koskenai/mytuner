@@ -20,7 +20,9 @@ var (
 	galeraSize   = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?)([KMG])$`)
 	galeraDigits = regexp.MustCompile(`^\d+$`)
 	galeraNumber = regexp.MustCompile(`^[\d.]+$`)
-	galeraEVS    = regexp.MustCompile(`^([\d.]+)/([\d.]+)/([\d.]+)/([\d.]+)$`)
+	// perl: expects min/avg/max/stddev. Galera adds /sample_size, so the 5 fields of
+	// wsrep_evs_repl_latency never matched.
+	galeraEVS = regexp.MustCompile(`^([\d.]+)/([\d.]+)/([\d.]+)/([\d.]+)(?:/(\d+))?$`)
 )
 
 // galeraOptions is get_wsrep_options: the entries of wsrep_provider_options.

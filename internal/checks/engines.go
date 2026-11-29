@@ -93,10 +93,14 @@ func (EnginesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 		// An engine that is on but holds no table.
 		if _, used := stats["InnoDB"]; !used && p.V("have_innodb") == "YES" {
-			out = append(out, mytuner.Advice{ID: "engines.innodb-unused", Level: mytuner.Info, Section: section,
+			a := mytuner.Advice{ID: "engines.innodb-unused", Level: mytuner.Info, Section: section,
 				Title:   "InnoDB on but unused",
-				Message: "InnoDB is enabled, but no user table uses it.",
-				Detail:  "Add skip-innodb to the MySQL configuration to disable InnoDB."})
+				Message: "InnoDB is enabled, but no user table uses it."}
+			// perl: advises skip-innodb on every version. MySQL 5.7 and later cannot disable InnoDB.
+			if p.MariaDB() || !p.GE(5, 7, 0) {
+				a.Detail = "Add skip-innodb to the MySQL configuration to disable InnoDB."
+			}
+			out = append(out, a)
 		}
 		if _, used := stats["BerkeleyDB"]; !used && p.V("have_bdb") == "YES" {
 			out = append(out, mytuner.Advice{ID: "engines.bdb-unused", Level: mytuner.Warn, Section: section,

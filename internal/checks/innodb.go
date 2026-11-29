@@ -60,9 +60,12 @@ func (InnoDBCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	// %enginestats{InnoDB} of check_storage_engines.
 	dataSize := 0.0
+	sizeKnown := true
 	if s, err := p.One(ctx, "SELECT SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql') AND ENGINE = 'InnoDB'"); err != nil {
+		sizeKnown = false
 		add(queryFailed("innodb.data-size-query-failed", section, "the size of the InnoDB tables", err))
 	} else if s == "" || s == "NULL" {
+		// perl: badprint. InnoDB is the system engine, so on a fresh server the warning is noise.
 		add(mytuner.Advice{ID: "innodb.no-tables", Level: mytuner.Info, Title: "No InnoDB tables",
 			Message: "InnoDB is enabled, but no table uses it."})
 	} else {
@@ -103,12 +106,15 @@ func (InnoDBCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 		}
 	}
 
-	// Buffer pool against the data size.
-	if bp > dataSize {
+	// Buffer pool against the data size. Without the data size there is nothing to compare.
+	switch {
+	case !sizeKnown:
+		// The query failure is already reported.
+	case bp > dataSize:
 		add(mytuner.Advice{ID: "innodb.buffer-pool-fits-data", Level: mytuner.OK, Title: "Buffer pool holds the data",
 			Message: fmt.Sprintf("innodb_buffer_pool_size is %s and the InnoDB data and indexes take %s.", hrBytes(bp), hrBytes(dataSize)),
 			DocRef:  p.docVar("innodb_buffer_pool_size")})
-	} else {
+	default:
 		add(mytuner.Advice{ID: "innodb.buffer-pool-smaller-than-data", Level: mytuner.Warn, Title: "Buffer pool smaller than the data",
 			Message: fmt.Sprintf("innodb_buffer_pool_size is %s, but the InnoDB data and indexes take %s.", hrBytes(bp), hrBytes(dataSize)),
 			Detail:  fmt.Sprintf("Set innodb_buffer_pool_size to at least %s if possible.", hrBytes(dataSize)), DocRef: p.docVar("innodb_buffer_pool_size")})
@@ -186,9 +192,10 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 		a.Section = section
 		out = append(out, a)
 	}
-	// The version test is numeric, as in the Perl, so every MariaDB 10.x and 11.x takes this
-	// branch too. MariaDB has no innodb_redo_log_capacity, so it gets no redo log advice.
-	if p.GE(8, 0, 30) {
+	// perl: the version test is numeric, so every MariaDB 10.x and 11.x took this branch and,
+	// without innodb_redo_log_capacity, got no redo log advice. MariaDB takes the
+	// innodb_log_file_size branch here.
+	if !p.MariaDB() && p.GE(8, 0, 30) {
 		if !p.VHas("innodb_redo_log_capacity") {
 			return out
 		}
@@ -212,7 +219,9 @@ func innodbRedoLog(p *Probe, bp float64) []mytuner.Advice {
 		hourly := p.SN("Innodb_os_log_written") / (uptime / 3600)
 		rec := hourly
 		minB := 100.0 * 1024 * 1024
-		if p.PhysicalMemory > 8*1024*1024*1024 {
+		// perl: a remote host without --forcemem has no memory size and got the 100M minimum.
+		// The 1G minimum of a host with more than 8G of RAM applies then.
+		if !p.MemoryKnown || p.PhysicalMemory > 8*1024*1024*1024 {
 			minB = 1024 * 1024 * 1024
 		}
 		rec = math.Max(rec, minB)

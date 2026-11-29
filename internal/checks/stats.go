@@ -268,13 +268,13 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 	// Joins.
 	if p.C("joins_without_indexes_per_day") > 250 {
-		d := fmt.Sprintf("Raise join_buffer_size above %s, or always use indexes with JOINs.", hrBytes(p.VN("join_buffer_size")))
+		d := fmt.Sprintf("Raise join_buffer_size above %s, or always use indexes with JOINs. Raise join_buffer_size only until no JOIN runs without an index.", hrBytes(p.VN("join_buffer_size")))
 		if p.VN("join_buffer_size") >= 4*1024*1024 {
 			d = "Always use indexes with JOINs: join_buffer_size is already 4M or more."
 		}
 		add(mytuner.Advice{ID: "stats.joins-without-indexes", Level: mytuner.Warn, Title: "Joins without indexes",
 			Message: fmt.Sprintf("%.0f joins ran without indexes (%.0f per day).", p.C("joins_without_indexes"), p.C("joins_without_indexes_per_day")),
-			Detail:  d + " Raise join_buffer_size only until no JOIN runs without an index.", DocRef: p.docVar("join_buffer_size")})
+			Detail:  d, DocRef: p.docVar("join_buffer_size")})
 	} else {
 		add(mytuner.Advice{ID: "stats.joins-without-indexes-ok", Level: mytuner.OK, Title: "Joins", Message: "Few or no joins ran without indexes."})
 	}
@@ -433,9 +433,11 @@ func (StatsCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	switch {
 	case !p.GE(5, 1, 0):
 		add(mytuner.Advice{ID: "stats.concurrent-insert-upgrade", Level: mytuner.Todo, Title: "No asynchronous write", Message: "Upgrade to MySQL 5.5+ to use asynchronous write."})
-	case p.V("concurrent_insert") == "OFF":
+	// perl: tests for OFF and asks for 'ON', but the values are NEVER, AUTO and ALWAYS (or 0, 1
+	// and 2). NEVER and OFF mean off here, and the advice names AUTO.
+	case strings.EqualFold(p.V("concurrent_insert"), "OFF") || strings.EqualFold(p.V("concurrent_insert"), "NEVER"):
 		add(mytuner.Advice{ID: "stats.concurrent-insert-off", Level: mytuner.Todo, Title: "concurrent_insert off",
-			Message: "concurrent_insert is OFF.", Detail: "Enable concurrent_insert by setting it to 'ON'.", DocRef: p.docVar("concurrent_insert")})
+			Message: fmt.Sprintf("concurrent_insert is %s.", p.V("concurrent_insert")), Detail: "Enable concurrent_insert by setting it to AUTO.", DocRef: p.docVar("concurrent_insert")})
 	// perl: an absent variable also asked to enable it; here only a present 0 or empty value does.
 	case p.VHas("concurrent_insert") && (p.V("concurrent_insert") == "" || p.V("concurrent_insert") == "0"):
 		add(mytuner.Advice{ID: "stats.concurrent-insert-zero", Level: mytuner.Todo, Title: "concurrent_insert off",

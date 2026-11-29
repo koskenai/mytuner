@@ -39,7 +39,7 @@ func innodbMySQLFalse(v string) bool {
 	return false
 }
 
-func (InnoDBAHICheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
+func (InnoDBAHICheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	const section = "InnoDB adaptive hash index"
 	var out []mytuner.Advice
 	// The Perl calls the audit from mysql_innodb, after the return for a server without InnoDB.
@@ -49,7 +49,7 @@ func (InnoDBAHICheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	if !innodbMySQLTrue(innodbOr(p, "innodb_adaptive_hash_index", "OFF")) {
 		return out
 	}
-	hits, misses := p.SN("Innodb_adaptive_hash_searches"), p.SN("Innodb_adaptive_hash_searches_btree")
+	hits, misses := innodbAHISearches(ctx, p)
 	parts, inst := 1.0, 1.0
 	if p.VHas("innodb_adaptive_hash_index_parts") {
 		parts = p.VN("innodb_adaptive_hash_index_parts")
@@ -72,6 +72,42 @@ func (InnoDBAHICheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			DocRef:  p.docVar("innodb_adaptive_hash_index_parts")})
 	}
 	return out
+}
+
+// innodbAHISearches returns the searches that the adaptive hash index served and the
+// searches that went to the B-tree.
+//
+// perl: reads Innodb_adaptive_hash_searches and Innodb_adaptive_hash_searches_btree from
+// SHOW GLOBAL STATUS, which neither server has, so the hit ratio never fired. MariaDB names
+// them Innodb_adaptive_hash_hash_searches and Innodb_adaptive_hash_non_hash_searches. MySQL
+// has them only in information_schema.INNODB_METRICS.
+func innodbAHISearches(ctx context.Context, p *Probe) (float64, float64) {
+	if p.SHas("Innodb_adaptive_hash_searches") {
+		return p.SN("Innodb_adaptive_hash_searches"), p.SN("Innodb_adaptive_hash_searches_btree")
+	}
+	if p.SHas("Innodb_adaptive_hash_hash_searches") {
+		return p.SN("Innodb_adaptive_hash_hash_searches"), p.SN("Innodb_adaptive_hash_non_hash_searches")
+	}
+	if p.MariaDB() {
+		return 0, 0
+	}
+	r, err := p.Query(ctx, "SELECT NAME, COUNT FROM information_schema.INNODB_METRICS WHERE NAME IN ('adaptive_hash_searches', 'adaptive_hash_searches_btree')")
+	if err != nil {
+		return 0, 0
+	}
+	var hits, misses float64
+	for _, row := range r.Rows {
+		if len(row) < 2 {
+			continue
+		}
+		switch row[0] {
+		case "adaptive_hash_searches":
+			hits = num(row[1])
+		case "adaptive_hash_searches_btree":
+			misses = num(row[1])
+		}
+	}
+	return hits, misses
 }
 
 func (TableDefinitionCacheCheck) Name() string { return "table_definition_cache" }
