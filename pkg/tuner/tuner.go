@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"runtime"
 
-	"github.com/soylic/mytuner/internal/checks"
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/internal/osinspect"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/checks"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/internal/osinspect"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // Analyze connects to the server, runs the checks, and returns a Report.
@@ -41,6 +41,7 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 		return nil, err
 	}
 	probe.Now = o.Now
+	probe.Verbose = o.Verbose
 	if probe.SN("Questions") < 1 {
 		return nil, fmt.Errorf("the server has not answered any queries yet, so there is nothing to analyze")
 	}
@@ -53,5 +54,7 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 	rep.Topology = &probe.Topology
 	rep.Flavor = &probe.Flavor
 	rep.Ignored = ignored
+	rep.Score, rep.Health = healthScore(probe, advice)
+	rep.GradeLetter = gradeFor(rep.Score)
 	return rep, nil
 }

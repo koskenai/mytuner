@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 func TestWriteMarkdown(t *testing.T) {

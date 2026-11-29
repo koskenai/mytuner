@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soylic/mytuner/internal/checks"
-	"github.com/soylic/mytuner/internal/report"
-	"github.com/soylic/mytuner/pkg/mytuner"
-	"github.com/soylic/mytuner/pkg/tuner"
+	"github.com/koskenai/mytuner/internal/checks"
+	"github.com/koskenai/mytuner/internal/report"
+	"github.com/koskenai/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/tuner"
 )
 
 // version defaults to "dev". The release build sets it with -ldflags "-X main.version=<semver>".
@@ -41,6 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	defaultsFile := fs.String("defaults-file", "", "my.cnf style file with user, password, host, port or socket in [client]. Default ~/.my.cnf. The password can also come from MYSQL_PWD")
 	forceMem := fs.String("forcemem", "", "host RAM when the server is remote, such as 16G or 16384 (MB)")
 	forceSwap := fs.String("forceswap", "", "host swap when the server is remote, such as 2G or 2048 (MB)")
+	verbose := fs.Bool("verbose", false, "add the inventory lists of performance_schema and sys (top users, hosts, statements, files, waits)")
 	schemaLimit := fs.Int("schema-limit", 0, "read at most this many tables in the schema checks. 0 = no limit")
 	format := fs.String("format", "terminal", "output format: terminal (alias text), json, csv, or markdown (alias md)")
 	osInspect := fs.Bool("os-inspect", false, "collect OS-level facts (Linux only). Run it on the database host")
@@ -166,6 +167,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ForceMem:         mem,
 		ForceSwap:        swap,
 		SchemaLimit:      *schemaLimit,
+		Verbose:          *verbose,
 		Only:             splitList(*only),
 		Skip:             splitList(*skip),
 		Ignore:           splitList(*ignore),

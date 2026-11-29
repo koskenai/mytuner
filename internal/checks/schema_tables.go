@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // TablesCheck lists the user tables with their engine, indexes and columns, and finds

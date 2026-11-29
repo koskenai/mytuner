@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // pct is percentage() of the Perl MySQLTuner: value*100/total, 100 when total is 0.

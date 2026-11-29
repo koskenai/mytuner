@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const docThreadPool = "https://mariadb.com/kb/en/thread-pool-in-mariadb/"

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // NamingCheck compares the names of tables, views, indexes and columns with the naming

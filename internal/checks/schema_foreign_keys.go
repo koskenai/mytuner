@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // ForeignKeysCheck looks for _id columns without a foreign key, ON DELETE CASCADE

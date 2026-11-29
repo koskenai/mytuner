@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // MyISAMCheck lists MyISAM tables to migrate and sizes the MyISAM key buffer.

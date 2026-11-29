@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // DatabasesCheck sizes the user databases and looks for mixed engines, collations and charsets.

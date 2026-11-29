@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // DeprecatedCheck reports removed InnoDB variables, deprecated variables and settings

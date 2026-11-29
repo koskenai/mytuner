@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // AriaCheck sizes the Aria page cache against the Aria indexes.
@@ -27,8 +27,7 @@ func (XtraDBCheck) Name() string { return "xtradb" }
 func (AriaCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	const section = "Aria"
 	if !p.VHas("have_aria") {
-		return []mytuner.Advice{{ID: "aria.not-available", Level: mytuner.Info, Section: section, Title: "No Aria",
-			Message: "The Aria storage engine is not available."}}
+		return nil // the engine is not there: nothing to report
 	}
 	if p.V("have_aria") != "YES" {
 		return []mytuner.Advice{{ID: "aria.disabled", Level: mytuner.Info, Section: section, Title: "Aria off",
@@ -61,14 +60,14 @@ func (AriaCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 
 func (TokuDBCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	if p.V("have_tokudb") != "YES" {
-		return []mytuner.Advice{{ID: "tokudb.disabled", Level: mytuner.Info, Section: "TokuDB", Title: "TokuDB off", Message: "TokuDB is disabled."}}
+		return nil // the engine is not there: nothing to report
 	}
 	return []mytuner.Advice{{ID: "tokudb.enabled", Level: mytuner.Info, Section: "TokuDB", Title: "TokuDB on", Message: "TokuDB is enabled."}}
 }
 
 func (XtraDBCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	if p.V("have_xtradb") != "YES" {
-		return []mytuner.Advice{{ID: "xtradb.disabled", Level: mytuner.Info, Section: "XtraDB", Title: "XtraDB off", Message: "XtraDB is disabled."}}
+		return nil // the engine is not there: nothing to report
 	}
 	return []mytuner.Advice{{ID: "xtradb.enabled", Level: mytuner.Info, Section: "XtraDB", Title: "XtraDB on",
 		Message: "XtraDB is enabled. Note that MariaDB 10.2 and later use InnoDB, not XtraDB."}}

@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // LogsCheck reads the error log (performance_schema.error_log, or the file when the server

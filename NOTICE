@@ -1,5 +1,5 @@
 mytuner
-Copyright (C) 2026 Soylic
+Copyright (C) 2026 Kosken
 
 mytuner is a Go port of MySQLTuner-perl 2.9.4:
   https://github.com/major/MySQLTuner-perl (commit a6c3a22aa4eb000e98cbc84193963fa643033f39)
@@ -13,4 +13,4 @@ mytuner is a derivative work and is distributed under the same license, GPL-3.0-
 See LICENSE.
 
 The report framework (levels, finding IDs, grade, output formats, diff) comes from pgtuner:
-  https://github.com/soylic/pgtuner, Copyright (C) Soylic, Apache License 2.0.
+  https://github.com/koskenai/pgtuner, Copyright (C) Kosken, Apache License 2.0.

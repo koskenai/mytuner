@@ -1,4 +1,4 @@
-module github.com/soylic/mytuner
+module github.com/koskenai/mytuner
 
 go 1.25.0
 

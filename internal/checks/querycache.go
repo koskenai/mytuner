@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // QueryCacheCheck lists the MariaDB query cache entries when the QUERY_CACHE_INFO plugin is active.

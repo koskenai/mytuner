@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/internal/osinspect"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/internal/osinspect"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // Querier runs read-only SQL. *my.Conn implements it; tests use a fake.
@@ -47,6 +47,9 @@ type Probe struct {
 
 	Flavor   mytuner.Flavor
 	Topology mytuner.Topology
+
+	// Verbose adds the inventory lists (the top-N blocks of performance_schema and sys).
+	Verbose bool
 
 	Now         time.Time // when zero, checks use time.Now()
 	SchemaLimit int       // 0 = no cap on the rows the schema checks read

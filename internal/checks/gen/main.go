@@ -37,6 +37,15 @@ func main() {
 			fail(err)
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
+			// queryFailed("<id>", ...) builds an advice with that ID.
+			if call, ok := n.(*ast.CallExpr); ok {
+				if fn, ok := call.Fun.(*ast.Ident); ok && fn.Name == "queryFailed" && len(call.Args) > 0 {
+					if bl, ok := call.Args[0].(*ast.BasicLit); ok && bl.Kind == token.STRING {
+						id, _ := strconv.Unquote(bl.Value)
+						seen[id] = true
+					}
+				}
+			}
 			kv, ok := n.(*ast.KeyValueExpr)
 			if !ok {
 				return true

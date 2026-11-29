@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/internal/osinspect"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/internal/osinspect"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // LoadOptions are the inputs of Load besides the connection.

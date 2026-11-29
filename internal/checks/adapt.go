@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const hintManaged = " This is a hosted service: change settings in the provider's parameter group or server parameters, not with SET PERSIST or my.cnf."

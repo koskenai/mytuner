@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const docGalera = "https://galeracluster.com/library/documentation/galera-parameters.html"

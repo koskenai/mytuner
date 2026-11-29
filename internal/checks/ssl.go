@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // SSLCheck looks at the encryption of this session, the TLS support of the server, the

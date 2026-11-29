@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // Supported release cycles, from the generated list in MySQLTuner-perl 2.9.4

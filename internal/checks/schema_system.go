@@ -19,7 +19,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // SystemCheck looks at the host the server runs on: CPU, RAM, other processes, disk space,

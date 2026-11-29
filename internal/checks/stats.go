@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const docTableCache = "https://mariadb.com/kb/en/library/optimizing-table_open_cache/"

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // InnoDBAHICheck audits the adaptive hash index hit ratio and its partitions.

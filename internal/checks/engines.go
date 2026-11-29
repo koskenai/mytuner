@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // EnginesCheck lists the storage engines, the data each one holds, the engines that
@@ -93,7 +93,7 @@ func (EnginesCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 
 		// An engine that is on but holds no table.
 		if _, used := stats["InnoDB"]; !used && p.V("have_innodb") == "YES" {
-			out = append(out, mytuner.Advice{ID: "engines.innodb-unused", Level: mytuner.Warn, Section: section,
+			out = append(out, mytuner.Advice{ID: "engines.innodb-unused", Level: mytuner.Info, Section: section,
 				Title:   "InnoDB on but unused",
 				Message: "InnoDB is enabled, but no user table uses it.",
 				Detail:  "Add skip-innodb to the MySQL configuration to disable InnoDB."})

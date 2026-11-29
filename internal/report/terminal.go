@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // ANSI styles. Plain output never contains them.
@@ -284,7 +284,11 @@ func WriteTerminalOptions(w io.Writer, r *mytuner.Report, o TerminalOptions) err
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(w, "   Grade: %s", paint(color, r.Grade(), gradeStyle(r.Grade())...)); err != nil {
+	score := ""
+	if r.Score > 0 {
+		score = fmt.Sprintf(" (health score %d/100)", r.Score)
+	}
+	if _, err := fmt.Fprintf(w, "   Grade: %s%s", paint(color, r.Grade(), gradeStyle(r.Grade())...), score); err != nil {
 		return err
 	}
 	if r.Ignored > 0 {

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // ModelingCheck looks at JSON columns, invisible indexes, nullable columns, empty or

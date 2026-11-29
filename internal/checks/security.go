@@ -16,8 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // securityBasicPasswords is basic_passwords.txt of MySQLTuner-perl 2.9.4
@@ -444,24 +444,8 @@ func securitySessionCipher(ctx context.Context, p *Probe) string {
 func securityHardening(ctx context.Context, p *Probe) []mytuner.Advice {
 	const s = securitySection
 	var out []mytuner.Advice
-	switch st := securityTLSStatus(ctx, p); {
-	case st == 1:
-		tv := p.V("tls_version")
-		if !p.VHas("tls_version") {
-			tv = "defaults"
-		}
-		out = append(out, mytuner.Advice{ID: "security.tls-enabled", Level: mytuner.Info, Section: s, Title: "TLS enabled",
-			Message: fmt.Sprintf("TLS is enabled. Supported TLS versions: %s.", dash(tv)), DocRef: p.docVar("tls_version")})
-	case st == 0:
-		if !p.LocalOnly {
-			out = append(out, mytuner.Advice{ID: "security.tls-disabled", Level: mytuner.Bad, Section: s, Title: "TLS disabled",
-				Message: "TLS is disabled. Connections to the server are not encrypted.",
-				Detail:  "Enable TLS for encrypted connections."})
-		}
-	default:
-		out = append(out, mytuner.Advice{ID: "security.tls-unknown", Level: mytuner.Info, Section: s, Title: "TLS status unknown",
-			Message: "The TLS status of the server could not be found: have_ssl is missing, this session is not encrypted and performance_schema.tls_channel_status gave no answer."})
-	}
+	// perl: check_security_2_0 repeats the TLS status that ssl_tls_recommendations already gives;
+	// the ssl check reports it once.
 	if p.V("innodb_redo_log_encrypt") == "ON" {
 		out = append(out, mytuner.Advice{ID: "security.redo-log-encrypted", Level: mytuner.OK, Section: s, Title: "Redo log encryption",
 			Message: "Encryption at rest is active for the redo log (innodb_redo_log_encrypt is ON).", DocRef: p.docVar("innodb_redo_log_encrypt")})

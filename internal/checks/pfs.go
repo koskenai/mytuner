@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const (
@@ -368,6 +368,10 @@ func pfsRows(ctx context.Context, p *Probe, b pfsBlock) ([]string, *mytuner.Advi
 
 // pfsList is one list block: at most one Info advice with the rows in Detail.
 func pfsList(ctx context.Context, p *Probe, b pfsBlock) []mytuner.Advice {
+	// The top-N lists are inventory, as with --pfstat in the Perl: only with -verbose.
+	if !p.Verbose {
+		return nil
+	}
 	rows, fail := pfsRows(ctx, p, b)
 	if fail != nil {
 		return []mytuner.Advice{*fail}

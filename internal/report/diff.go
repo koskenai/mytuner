@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // WriteDiff writes the difference between two reports for people to read.

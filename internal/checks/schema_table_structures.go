@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // TableStructuresCheck looks for tables without a primary key, weak primary keys, large

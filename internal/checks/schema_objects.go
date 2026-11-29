@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // SchemaObjectsCheck says whether reading information_schema updates InnoDB statistics.

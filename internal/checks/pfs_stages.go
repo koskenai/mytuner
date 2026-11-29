@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const pfsStagesSection = "Performance schema stages"

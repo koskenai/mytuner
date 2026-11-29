@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/my"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/my"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 const (
@@ -394,6 +394,18 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 // replAllNodes is the part of check_replication_advanced that applies to every server:
 // GTID, binary log, semi-sync and checksum settings.
 func replAllNodes(p *Probe, add func(mytuner.Advice)) {
+	// A server with no source and no replicas does not replicate yet: these settings matter
+	// when replication is added, so they are Todo there, not Warn.
+	if p.Topology.Role == "standalone" {
+		orig := add
+		add = func(a mytuner.Advice) {
+			if a.Level == mytuner.Warn {
+				a.Level = mytuner.Todo
+				a.Detail = strings.TrimSpace(a.Detail + " This server does not replicate yet; it matters when you add a replica.")
+			}
+			orig(a)
+		}
+	}
 	gtidMode := p.V("gtid_mode")
 	if gtidMode == "ON" {
 		add(mytuner.Advice{ID: "replication.gtid-on", Level: mytuner.OK,

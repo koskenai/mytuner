@@ -31,6 +31,8 @@ type Options struct {
 	// SchemaLimit caps the tables, columns and indexes read by the schema checks on large servers.
 	// Zero means no cap.
 	SchemaLimit int
+	// Verbose adds the inventory lists of performance_schema and sys (the top-N blocks).
+	Verbose bool
 }
 
 // Report is the result of analyzing a server.
@@ -38,7 +40,12 @@ type Report struct {
 	ServerVersion string         `json:"server_version"`
 	Advice        []Advice       `json:"advice"`
 	Summary       map[string]int `json:"summary"` // level name -> count
-	GradeLetter   string         `json:"grade"`   // letter grade A to F (see computeGrade). Read it with Grade()
+	GradeLetter   string         `json:"grade"`
+	// Score is the MySQLTuner health score, 0 to 100, and Health its parts
+	// (perf_bp, perf_temp, perf_thread, perf_conn, sec_total, res_lag, res_logs, res_meta).
+	// The grade comes from the score when it is set.
+	Score  int            `json:"score,omitempty"`
+	Health map[string]int `json:"health,omitempty"` // letter grade A to F (see computeGrade). Read it with Grade()
 	// Topology and Flavor describe the analyzed server. Both are best-effort and may be nil.
 	Topology *Topology `json:"topology,omitempty"`
 	Flavor   *Flavor   `json:"flavor,omitempty"`

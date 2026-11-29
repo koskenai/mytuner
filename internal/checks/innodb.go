@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soylic/mytuner/internal/osinspect"
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/internal/osinspect"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // InnoDBCheck sizes the buffer pool and the redo log and reviews InnoDB efficiency,
@@ -63,7 +63,7 @@ func (InnoDBCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 	if s, err := p.One(ctx, "SELECT SUM(DATA_LENGTH+INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql') AND ENGINE = 'InnoDB'"); err != nil {
 		add(queryFailed("innodb.data-size-query-failed", section, "the size of the InnoDB tables", err))
 	} else if s == "" || s == "NULL" {
-		add(mytuner.Advice{ID: "innodb.no-tables", Level: mytuner.Warn, Title: "No InnoDB tables",
+		add(mytuner.Advice{ID: "innodb.no-tables", Level: mytuner.Info, Title: "No InnoDB tables",
 			Message: "InnoDB is enabled, but no table uses it."})
 	} else {
 		dataSize = num(s)

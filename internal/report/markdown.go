@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/soylic/mytuner/pkg/mytuner"
+	"github.com/koskenai/mytuner/pkg/mytuner"
 )
 
 // mdEscape escapes pipes and replaces newlines with spaces so s stays in one table cell.
@@ -24,7 +24,11 @@ func WriteMarkdown(w io.Writer, r *mytuner.Report) error {
 	if _, err := fmt.Fprintf(w, "# MySQL Tuning Report, server %s\n\n", r.ServerVersion); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "**Grade: %s**\n\n", r.Grade()); err != nil {
+	score := ""
+	if r.Score > 0 {
+		score = fmt.Sprintf(" (health score %d/100)", r.Score)
+	}
+	if _, err := fmt.Fprintf(w, "**Grade: %s**%s\n\n", r.Grade(), score); err != nil {
 		return err
 	}
 
