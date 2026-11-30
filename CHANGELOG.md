@@ -2,6 +2,10 @@
 
 mytuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
 
+## 1.6.0
+
+- The JSON report has `settings`: each server variable that the checks read, by name, with its `value` as SHOW GLOBAL VARIABLES prints it, its `source` from `performance_schema.variables_info` (absent when that table is not readable), and `restart` (true when the variable is not dynamic). On MariaDB, `restart` comes from `information_schema.SYSTEM_VARIABLES`. A program can read the current value of a variable there when no finding has a change for it.
+
 ## 1.5.0
 
 - A `change` of kind `setting` has `source`: the `VARIABLE_SOURCE` of the current value in `performance_schema.variables_info`, such as `COMPILED`, `PERSISTED` or `COMMAND_LINE`. It is absent when mytuner cannot read that table.

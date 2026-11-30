@@ -130,6 +130,15 @@ In the JSON report, a finding can have two more fields. A program can use them t
 }
 ```
 
+The JSON report also has `settings`: each server variable that the checks read, by name. `value` is the value as SHOW GLOBAL VARIABLES prints it, `source` is the `VARIABLE_SOURCE` of `performance_schema.variables_info` (absent when mytuner cannot read that table), and `restart` is true when the variable is not dynamic. On MariaDB, `restart` comes from `information_schema.SYSTEM_VARIABLES`. A program can read the current value of a variable there when no finding has a change for it.
+
+```json
+"settings": {
+  "innodb_buffer_pool_size": {"value": "134217728", "source": "COMPILED", "restart": false},
+  "skip_name_resolve": {"value": "ON", "source": "COMMAND_LINE", "restart": true}
+}
+```
+
 `cause` is the ID of another finding of the same report whose change also fixes this finding. A finding with a `cause` has no `change`. For example, `innodb.read-efficiency-low` gets the cause `innodb.buffer-pool-smaller-than-data` when that finding is in the report.
 
 The suggested `innodb_buffer_pool_size` is 1.25 × the InnoDB data and indexes, rounded up to innodb_buffer_pool_chunk_size × innodb_buffer_pool_instances. It is at most 75% of the memory budget, or 50% on a shared host. The minimum is 128 MiB. The buffer pool resizes online since MySQL 5.7.5 and MariaDB 10.2.2, so `restart` is false on these versions.

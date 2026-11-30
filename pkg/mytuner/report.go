@@ -65,6 +65,20 @@ type Report struct {
 	Sizes *Sizes `json:"sizes,omitempty"`
 	// Ignored counts the findings dropped by Options.Ignore.
 	Ignored int `json:"ignored,omitempty"`
+	// Settings holds each server variable that the checks read, by name. A program can read the
+	// current value of a variable here when no finding has a change for it.
+	Settings map[string]Setting `json:"settings,omitempty"`
+}
+
+// Setting is the current state of one server variable.
+type Setting struct {
+	// Value is the value as SHOW GLOBAL VARIABLES prints it, for example "134217728".
+	Value string `json:"value"`
+	// Source is performance_schema.variables_info.VARIABLE_SOURCE, for example COMPILED,
+	// PERSISTED or COMMAND_LINE. It is empty when that table is not readable.
+	Source string `json:"source,omitempty"`
+	// Restart is true when only a restart of the server applies a new value (not dynamic).
+	Restart bool `json:"restart"`
 }
 
 // ExitCode returns 1 if any advice is Bad-level, else 0.

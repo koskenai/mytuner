@@ -699,7 +699,7 @@ func innodbEngineTuning(ctx context.Context, p *Probe) []mytuner.Advice {
 
 // innodbOr is $myvar{k} // def.
 func innodbOr(p *Probe, k, def string) string {
-	if v, ok := p.Var[k]; ok {
+	if v, ok := p.VLookup(k); ok {
 		return v
 	}
 	return def

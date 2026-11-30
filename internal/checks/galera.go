@@ -168,7 +168,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			Detail:  fmt.Sprintf("Set %s to 1 if the node crashes with HA_ERR_FOUND_DUPP_KEY.", tname), DocRef: p.docVar(tname)})
 		// perl: read wsrep_slave_FK_checks from wsrep_provider_options, where it never is: it is a
 		// server variable (wsrep_slave_fk_checks on MariaDB).
-		fk, fkName, fkOK := replFirst(p.Var, "wsrep_slave_FK_checks", "wsrep_slave_fk_checks")
+		fk, fkName, fkOK := p.VFirst("wsrep_slave_FK_checks", "wsrep_slave_fk_checks")
 		if !fkOK {
 			fk, _ = galeraOption(p, "wsrep_slave_FK_checks")
 			fkName = "wsrep_slave_FK_checks"
@@ -233,7 +233,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			Title: "Flow control", Message: "wsrep_flow_control_paused is 0.02 or less.", DocRef: docGaleraStatus + "#wsrep-flow-control-paused"})
 	}
 
-	if v, ok := p.Var["binlog_format"]; ok && v != "ROW" {
+	if v, ok := p.VLookup("binlog_format"); ok && v != "ROW" {
 		add(mytuner.Advice{ID: "galera.binlog-format-not-row", Level: mytuner.Warn,
 			Title:   "Binary log format not ROW",
 			Message: fmt.Sprintf("binlog_format is %s. Galera needs ROW.", dash(v)),
@@ -242,7 +242,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 		add(mytuner.Advice{ID: "galera.binlog-format-row", Level: mytuner.OK,
 			Title: "Binary log format ROW", Message: "binlog_format is ROW.", DocRef: p.docVar("binlog_format")})
 	}
-	if v, ok := p.Var["innodb_flush_log_at_trx_commit"]; ok && num(v) != 0 {
+	if v, ok := p.VLookup("innodb_flush_log_at_trx_commit"); ok && num(v) != 0 {
 		add(mytuner.Advice{ID: "galera.flush-log-at-commit", Level: mytuner.Warn,
 			Title:   "Log flushed at each commit",
 			Message: fmt.Sprintf("innodb_flush_log_at_trx_commit is %s. On a Galera node, the cluster gives durability. Thus you can disable the flush at each commit.", v),
@@ -252,9 +252,9 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			Title: "Log flush at commit off", Message: "innodb_flush_log_at_trx_commit is 0.", DocRef: p.docVar("innodb_flush_log_at_trx_commit")})
 	}
 
-	if v, ok := p.Var["wsrep_causal_reads"]; ok && v != "" {
+	if v, ok := p.VLookup("wsrep_causal_reads"); ok && v != "" {
 		facts = append(facts, "Read consistency mode: "+v)
-	} else if v, ok := p.Var["wsrep_sync_wait"]; ok {
+	} else if v, ok := p.VLookup("wsrep_sync_wait"); ok {
 		facts = append(facts, "Sync wait mode: "+v)
 	}
 
@@ -331,7 +331,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 			add(mytuner.Advice{ID: "galera.sst-method-ok", Level: mytuner.OK,
 				Title: "SST method", Message: fmt.Sprintf("wsrep_sst_method is %s.", sst), DocRef: p.docVar("wsrep_sst_method")})
 		}
-		osu, osuName, _ := replFirst(p.Var, "wsrep_OSU_method", "wsrep_osu_method")
+		osu, osuName, _ := p.VFirst("wsrep_OSU_method", "wsrep_osu_method")
 		if osuName == "" {
 			osuName = "wsrep_OSU_method"
 		}
@@ -446,7 +446,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 	}
 
 	percona := strings.Contains(strings.ToLower(p.V("version_comment")), "percona") || strings.Contains(strings.ToLower(p.V("version")), "percona")
-	if mode, ok := p.Var["pxc_strict_mode"]; percona && ok && mode != "ENFORCING" && mode != "MASTER" {
+	if mode, ok := p.VLookup("pxc_strict_mode"); percona && ok && mode != "ENFORCING" && mode != "MASTER" {
 		add(mytuner.Advice{ID: "galera.pxc-strict-mode", Level: mytuner.Warn, Title: "PXC strict mode",
 			Message: fmt.Sprintf("pxc_strict_mode is %s. The recommended value is ENFORCING.", mode),
 			Detail:  "Set pxc_strict_mode = ENFORCING to prevent unsafe operations on Percona XtraDB Cluster.",
@@ -461,7 +461,7 @@ func (GaleraCheck) Run(_ context.Context, p *Probe) []mytuner.Advice {
 
 	// perl: read wsrep_certify_non_pk, which no server has; the variable is wsrep_certify_nonPK
 	// (wsrep_certify_nonpk on MariaDB).
-	if v, name, ok := replFirst(p.Var, "wsrep_certify_nonPK", "wsrep_certify_nonpk", "wsrep_certify_non_pk"); ok && v == "OFF" {
+	if v, name, ok := p.VFirst("wsrep_certify_nonPK", "wsrep_certify_nonpk", "wsrep_certify_non_pk"); ok && v == "OFF" {
 		add(mytuner.Advice{ID: "galera.certify-nonpk-off", Level: mytuner.Warn, Title: "Tables without primary key not certified",
 			Message: fmt.Sprintf("%s is OFF. Tables without a primary key can cause replication inconsistencies.", name),
 			Detail:  fmt.Sprintf("Set %s = ON to generate primary keys for certification automatically.", name), DocRef: p.docVar(name)})

@@ -101,6 +101,7 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 	rep.Ignored = ignored
 	rep.Host = host
 	rep.Sizes = readSizes(ctx, probe)
+	rep.Settings = checks.Settings(ctx, conn, probe)
 	rep.Score, rep.Health = healthScore(probe, advice)
 	rep.GradeLetter = gradeFor(rep.Score)
 	return rep, nil

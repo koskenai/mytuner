@@ -191,7 +191,7 @@ func replIsReplica(p *Probe) bool {
 // replStatus is get_replication_status. It returns whether the advanced replica checks apply.
 func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 	semi := func(keys ...string) string {
-		if v, _, ok := replFirst(p.Var, keys...); ok {
+		if v, _, ok := p.VFirst(keys...); ok {
 			return v
 		}
 		return "Not Activated"
@@ -252,7 +252,7 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 
 	// Parallel replication, MariaDB only.
 	if p.MariaDB() {
-		threads, tname, ok := replFirst(p.Var, "slave_parallel_threads", "replica_parallel_threads")
+		threads, tname, ok := p.VFirst("slave_parallel_threads", "replica_parallel_threads")
 		if !ok {
 			threads, tname = "0", "slave_parallel_threads"
 		}
@@ -262,7 +262,7 @@ func replStatus(p *Probe, add func(mytuner.Advice)) bool {
 				Message: fmt.Sprintf("Parallel replication is enabled with %s threads (%s).", threads, tname),
 				Detail:  "Make sure that the source uses binlog_format = ROW, so that parallel replication works well.", DocRef: docMariaDBPar})
 			if p.GE(10, 5, 0) {
-				mode, mname, ok := replFirst(p.Var, "slave_parallel_mode", "replica_parallel_mode")
+				mode, mname, ok := p.VFirst("slave_parallel_mode", "replica_parallel_mode")
 				if !ok {
 					mname = "replica_parallel_mode"
 				}
@@ -380,7 +380,7 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 	// perl: on MariaDB get_replication_status already rates slave_parallel_threads (and says
 	// "disabled" for 1 thread while this part said "active"), so this part runs on MySQL only.
 	if !p.MariaDB() {
-		workers, wname, ok := replFirst(p.Var, "replica_parallel_workers", "slave_parallel_workers", "slave_parallel_threads")
+		workers, wname, ok := p.VFirst("replica_parallel_workers", "slave_parallel_workers", "slave_parallel_threads")
 		if !ok {
 			workers, wname = "0", "replica_parallel_workers"
 		}
@@ -395,10 +395,10 @@ func replReplicaAdvanced(ctx context.Context, p *Probe, add func(mytuner.Advice)
 				DocRef:  p.docVar(wname)})
 		}
 	}
-	if mode, ok := p.Var["slave_parallel_mode"]; ok && mode == "none" {
+	if mode, ok := p.VLookup("slave_parallel_mode"); ok && mode == "none" {
 		// perl: get_replication_status already flags any mode but optimistic on MariaDB 10.5+ with parallel threads.
 		covered := p.MariaDB() && p.GE(10, 5, 0) && func() bool {
-			t, _, _ := replFirst(p.Var, "slave_parallel_threads", "replica_parallel_threads")
+			t, _, _ := p.VFirst("slave_parallel_threads", "replica_parallel_threads")
 			return num(t) > 1
 		}()
 		if !covered {
@@ -449,14 +449,14 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 			Message: fmt.Sprintf("binlog_format is %s. The recommended value is ROW.", v),
 			Detail:  "Set binlog_format = ROW for better GTID and replication consistency.", DocRef: p.docVar("binlog_format")})
 	}
-	if v, ok := p.Var["binlog_transaction_dependency_tracking"]; ok && v == "COMMIT_ORDER" {
+	if v, ok := p.VLookup("binlog_transaction_dependency_tracking"); ok && v == "COMMIT_ORDER" {
 		add(mytuner.Advice{ID: "replication.dependency-tracking-commit-order", Level: mytuner.Warn,
 			Title:   "Dependency tracking COMMIT_ORDER",
 			Message: "binlog_transaction_dependency_tracking is COMMIT_ORDER. WRITESET gives more parallel throughput.",
 			Detail:  "Set binlog_transaction_dependency_tracking = WRITESET to improve parallel replication throughput.",
 			DocRef:  p.docVar("binlog_transaction_dependency_tracking")})
 	}
-	if v, ok := p.Var["binlog_transaction_compression"]; ok && v != "ON" {
+	if v, ok := p.VLookup("binlog_transaction_compression"); ok && v != "ON" {
 		add(mytuner.Advice{ID: "replication.binlog-compression-off", Level: mytuner.Todo,
 			Title:   "Binary log compression off",
 			Message: fmt.Sprintf("binlog_transaction_compression is %s. ON saves network and disk space.", v),
@@ -476,9 +476,9 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 		}
 	}
 
-	semi, _, _ := replFirst(p.Var, "rpl_semi_sync_master_enabled", "rpl_semi_sync_source_enabled")
+	semi, _, _ := p.VFirst("rpl_semi_sync_master_enabled", "rpl_semi_sync_source_enabled")
 	if semi == "ON" || semi == "1" {
-		wait, wname, _ := replFirst(p.Var, "rpl_semi_sync_master_wait_point", "rpl_semi_sync_source_wait_point")
+		wait, wname, _ := p.VFirst("rpl_semi_sync_master_wait_point", "rpl_semi_sync_source_wait_point")
 		if wait == "AFTER_COMMIT" {
 			add(mytuner.Advice{ID: "replication.semi-sync-after-commit", Level: mytuner.Warn,
 				Title:   "Semi-sync waits after commit",
@@ -487,13 +487,13 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 		}
 	}
 
-	if v, ok := p.Var["innodb_checksums"]; ok && v != "ON" && v != "1" {
+	if v, ok := p.VLookup("innodb_checksums"); ok && v != "ON" && v != "1" {
 		add(mytuner.Advice{ID: "replication.innodb-checksums-off", Level: mytuner.Bad,
 			Title:   "InnoDB checksums off",
 			Message: "innodb_checksums is disabled. The server may not detect page corruption.",
 			Detail:  "Enable innodb_checksums = ON to protect against InnoDB page corruption.", DocRef: p.docVar("innodb_checksums")})
 	}
-	if algo, ok := p.Var["innodb_checksum_algorithm"]; ok {
+	if algo, ok := p.VLookup("innodb_checksum_algorithm"); ok {
 		// perl: also flagged strict_crc32 and strict_full_crc32, the strict forms of the recommended values.
 		if p.MariaDB() && p.GE(10, 5, 0) {
 			if algo != "full_crc32" && algo != "strict_full_crc32" {
@@ -511,37 +511,37 @@ func replAllNodes(p *Probe, add func(mytuner.Advice)) {
 			}
 		}
 	}
-	if v, ok := p.Var["innodb_log_checksums"]; ok && v != "ON" && v != "1" {
+	if v, ok := p.VLookup("innodb_log_checksums"); ok && v != "ON" && v != "1" {
 		add(mytuner.Advice{ID: "replication.innodb-log-checksums-off", Level: mytuner.Bad,
 			Title:   "Redo log checksums off",
 			Message: "innodb_log_checksums is disabled. Crash recovery may not detect corruption.",
 			Detail:  "Enable innodb_log_checksums = ON.", DocRef: p.docVar("innodb_log_checksums")})
 	}
-	if v, ok := p.Var["innodb_doublewrite"]; ok && (v == "OFF" || v == "0") {
+	if v, ok := p.VLookup("innodb_doublewrite"); ok && (v == "OFF" || v == "0") {
 		add(mytuner.Advice{ID: "replication.innodb-doublewrite-off", Level: mytuner.Bad,
 			Title:   "Doublewrite buffer off",
 			Message: "The InnoDB doublewrite buffer is disabled. A torn page write can corrupt data unless the storage has atomic writes.",
 			Detail:  "Enable innodb_doublewrite = ON unless the storage guarantees atomic writes.", DocRef: p.docVar("innodb_doublewrite")})
 	}
-	if v, ok := p.Var["binlog_checksum"]; ok && v == "NONE" {
+	if v, ok := p.VLookup("binlog_checksum"); ok && v == "NONE" {
 		add(mytuner.Advice{ID: "replication.binlog-checksum-none", Level: mytuner.Warn,
 			Title:   "Binary log checksum off",
 			Message: "binlog_checksum is NONE. The recommended value is CRC32.",
 			Detail:  "Set binlog_checksum = CRC32.", DocRef: p.docVar("binlog_checksum")})
 	}
-	if v, name, _ := replFirst(p.Var, "source_verify_checksum", "master_verify_checksum"); v == "OFF" || v == "0" {
+	if v, name, _ := p.VFirst("source_verify_checksum", "master_verify_checksum"); v == "OFF" || v == "0" {
 		add(mytuner.Advice{ID: "replication.source-verify-checksum-off", Level: mytuner.Warn,
 			Title:   "Source does not check checksums",
 			Message: fmt.Sprintf("%s is OFF. The recommended value is ON.", name),
 			Detail:  fmt.Sprintf("Set %s = ON so the source checks the checksums of the binary log events.", name), DocRef: p.docVar(name)})
 	}
-	if v, name, _ := replFirst(p.Var, "replica_sql_verify_checksum", "slave_sql_verify_checksum"); v == "OFF" || v == "0" {
+	if v, name, _ := p.VFirst("replica_sql_verify_checksum", "slave_sql_verify_checksum"); v == "OFF" || v == "0" {
 		add(mytuner.Advice{ID: "replication.replica-verify-checksum-off", Level: mytuner.Warn,
 			Title:   "Replica does not check checksums",
 			Message: fmt.Sprintf("%s is OFF. The recommended value is ON.", name),
 			Detail:  fmt.Sprintf("Set %s = ON.", name), DocRef: p.docVar(name)})
 	}
-	if v, name, _ := replFirst(p.Var, "replica_skip_verify_binlog_checksum", "slave_skip_verify_binlog_checksum"); v == "ON" || v == "1" {
+	if v, name, _ := p.VFirst("replica_skip_verify_binlog_checksum", "slave_skip_verify_binlog_checksum"); v == "ON" || v == "1" {
 		add(mytuner.Advice{ID: "replication.replica-skip-verify-checksum", Level: mytuner.Warn,
 			Title:   "Replica skips the checksum check",
 			Message: fmt.Sprintf("%s is ON. The recommended value is OFF.", name),

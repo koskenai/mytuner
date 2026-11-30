@@ -29,6 +29,7 @@ type Probe struct {
 
 	Var     map[string]string // SHOW GLOBAL VARIABLES plus the have_* values Load derives
 	RealVar map[string]string // SHOW GLOBAL VARIABLES as the server returned them
+	seen    map[string]bool   // the variables that the checks read
 	Stat    map[string]string // SHOW GLOBAL STATUS
 	Repl    map[string]string // the first row of SHOW REPLICA STATUS, with Replica_* names filled from Slave_* names
 	// ReplChannels has every replication channel (MySQL) or connection (MariaDB), filled as Repl.
@@ -156,16 +157,40 @@ func on(s string) bool {
 }
 
 // V returns a variable, or "" when the server does not have it.
-func (p *Probe) V(k string) string { return p.Var[k] }
+func (p *Probe) V(k string) string { p.mark(k); return p.Var[k] }
 
 // VHas reports whether the server has the variable (Perl: defined $myvar{k}).
-func (p *Probe) VHas(k string) bool { _, ok := p.Var[k]; return ok }
+func (p *Probe) VHas(k string) bool { _, ok := p.VLookup(k); return ok }
 
 // VN returns a variable as a number, 0 when absent or not numeric.
-func (p *Probe) VN(k string) float64 { return num(p.Var[k]) }
+func (p *Probe) VN(k string) float64 { p.mark(k); return num(p.Var[k]) }
 
 // VOn reports whether a variable is ON, YES, TRUE or 1.
-func (p *Probe) VOn(k string) bool { return on(p.Var[k]) }
+func (p *Probe) VOn(k string) bool { p.mark(k); return on(p.Var[k]) }
+
+// VLookup returns a variable and whether the server has it.
+func (p *Probe) VLookup(k string) (string, bool) {
+	p.mark(k)
+	v, ok := p.Var[k]
+	return v, ok
+}
+
+// VFirst returns the first variable of keys that the server has, with its name.
+func (p *Probe) VFirst(keys ...string) (string, string, bool) {
+	v, name, ok := replFirst(p.Var, keys...)
+	if ok {
+		p.mark(name)
+	}
+	return v, name, ok
+}
+
+// mark records that a check read the variable, for the settings of the report.
+func (p *Probe) mark(k string) {
+	if p.seen == nil {
+		p.seen = map[string]bool{}
+	}
+	p.seen[k] = true
+}
 
 // S returns a status counter, or "" when absent.
 func (p *Probe) S(k string) string { return p.Stat[k] }
