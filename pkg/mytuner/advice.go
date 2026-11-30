@@ -108,6 +108,11 @@ type Fix struct {
 	Recipe    string            `json:"recipe,omitempty"`
 	Params    map[string]string `json:"params,omitempty"`
 	Reason    string            `json:"reason,omitempty"`
+	// Source is performance_schema.variables_info.VARIABLE_SOURCE of the current value, such as
+	// COMPILED, GLOBAL, PERSISTED, DYNAMIC or COMMAND_LINE. It is empty when that table is not
+	// readable, for example on MariaDB or MySQL 5.7. SET PERSIST does not override a value
+	// from the command line at the next restart.
+	Source string `json:"source,omitempty"`
 }
 
 // causeLinks maps a finding to the finding whose change fixes it too.

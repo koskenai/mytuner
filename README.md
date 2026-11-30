@@ -118,13 +118,14 @@ The JSON report gives the size of the user databases in `sizes`, in bytes. `tota
 
 In the JSON report, a finding can have two more fields. A program can use them to fix the server.
 
-`change` is the fix of the finding as data. A change of kind `setting` gives the variable in `setting`, its `current` value, the `suggested` value and `restart`. The values are values that SET GLOBAL and SET PERSIST accept: a size is a number of bytes. `restart` is true when only a restart of the server applies the new value. A change of kind `task` gives a `recipe` and its `params`. `reason` says why mytuner suggests the value.
+`change` is the fix of the finding as data. A change of kind `setting` gives the variable in `setting`, its `current` value, the `suggested` value and `restart`. The values are values that SET GLOBAL and SET PERSIST accept: a size is a number of bytes. `restart` is true when only a restart of the server applies the new value. A change of kind `task` gives a `recipe` and its `params`. `reason` says why mytuner suggests the value. `source` is the `VARIABLE_SOURCE` of the current value in `performance_schema.variables_info`, such as `COMPILED`, `GLOBAL`, `PERSISTED`, `DYNAMIC` or `COMMAND_LINE`. It is absent when mytuner cannot read that table, for example on MariaDB or MySQL 5.7. SET PERSIST does not override a value from the command line at the next restart.
 
 ```json
 {
   "id": "innodb.buffer-pool-smaller-than-data",
   "level": "warn",
   "change": {"kind": "setting", "setting": "innodb_buffer_pool_size", "current": "134217728", "suggested": "2684354560",
+    "source": "COMPILED",
     "reason": "1.25 × the InnoDB data and indexes (2.0G), rounded up to the chunk size."}
 }
 ```

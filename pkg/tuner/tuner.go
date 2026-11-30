@@ -93,6 +93,7 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 	}
 	advice = adaptContainerExposure(advice, host, port, myExposureIDs, "In a container, keep bind_address at 0.0.0.0 or *: the other containers connect over the network of the container.")
 	advice, ignored := mytuner.FilterIgnored(advice, o.Ignore)
+	setSources(ctx, conn, advice)
 
 	rep := mytuner.NewReport(conn.Version.String(), advice)
 	rep.Topology = &probe.Topology
@@ -103,6 +104,27 @@ func Analyze(ctx context.Context, o mytuner.Options) (*mytuner.Report, error) {
 	rep.Score, rep.Health = healthScore(probe, advice)
 	rep.GradeLetter = gradeFor(rep.Score)
 	return rep, nil
+}
+
+// reVarName is a server variable name that may go into a query.
+var reVarName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// setSources gives each setting change the source of its current value, from
+// performance_schema.variables_info (MySQL 8.0+). When the table is not readable, the source
+// stays empty.
+// src: https://dev.mysql.com/doc/refman/8.0/en/performance-schema-variables-info-table.html
+func setSources(ctx context.Context, conn *my.Conn, advice []mytuner.Advice) {
+	for i := range advice {
+		c := advice[i].Change
+		if c == nil || c.Kind != mytuner.FixSetting || !reVarName.MatchString(c.Setting) {
+			continue
+		}
+		src, err := conn.One(ctx, "SELECT VARIABLE_SOURCE FROM performance_schema.variables_info WHERE VARIABLE_NAME = '"+c.Setting+"'")
+		if err != nil {
+			return
+		}
+		c.Source = src
+	}
 }
 
 // reMySQLSocket matches the socket file of mysqld or mariadbd.

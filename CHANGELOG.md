@@ -2,6 +2,10 @@
 
 mytuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
 
+## 1.5.0
+
+- A `change` of kind `setting` has `source`: the `VARIABLE_SOURCE` of the current value in `performance_schema.variables_info`, such as `COMPILED`, `PERSISTED` or `COMMAND_LINE`. It is absent when mytuner cannot read that table.
+
 ## 1.4.0
 
 - A finding of the JSON report can have a `change`: a variable with its current and suggested value, or a maintenance task. See "Changes and causes" in the README.
