@@ -1,0 +1,10 @@
+# Changelog
+
+mytuner follows [Semantic Versioning 2.0.0](https://semver.org). The GitHub releases have the notes of the earlier versions.
+
+## 1.4.0
+
+- A finding of the JSON report can have a `change`: a variable with its current and suggested value, or a maintenance task. See "Changes and causes" in the README.
+- A finding of the JSON report can have a `cause`: the ID of another finding whose change also fixes it.
+- `innodb.buffer-pool-smaller-than-data` suggests a concrete `innodb_buffer_pool_size`: 1.25 × the InnoDB data and indexes, inside the memory budget.
+- `innodb.read-efficiency-low` gets the cause `innodb.buffer-pool-smaller-than-data` when both findings are in the report.

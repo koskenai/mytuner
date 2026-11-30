@@ -114,6 +114,25 @@ For a server in a container, the published ports set the exposure. When the cont
 
 The JSON report gives the size of the user databases in `sizes`, in bytes. `total` is the data and the indexes of all the user databases. `databases` gives `data`, `index`, `total`, `tables` and `rows` for each database, the largest first. `largest` gives the 10 largest tables. The values come from information_schema.TABLES, so they are the estimates of the storage engines.
 
+## Changes and causes
+
+In the JSON report, a finding can have two more fields. A program can use them to fix the server.
+
+`change` is the fix of the finding as data. A change of kind `setting` gives the variable in `setting`, its `current` value, the `suggested` value and `restart`. The values are values that SET GLOBAL and SET PERSIST accept: a size is a number of bytes. `restart` is true when only a restart of the server applies the new value. A change of kind `task` gives a `recipe` and its `params`. `reason` says why mytuner suggests the value.
+
+```json
+{
+  "id": "innodb.buffer-pool-smaller-than-data",
+  "level": "warn",
+  "change": {"kind": "setting", "setting": "innodb_buffer_pool_size", "current": "134217728", "suggested": "2684354560",
+    "reason": "1.25 × the InnoDB data and indexes (2.0G), rounded up to the chunk size."}
+}
+```
+
+`cause` is the ID of another finding of the same report whose change also fixes this finding. A finding with a `cause` has no `change`. For example, `innodb.read-efficiency-low` gets the cause `innodb.buffer-pool-smaller-than-data` when that finding is in the report.
+
+The suggested `innodb_buffer_pool_size` is 1.25 × the InnoDB data and indexes, rounded up to innodb_buffer_pool_chunk_size × innodb_buffer_pool_instances. It is at most 75% of the memory budget, or 50% on a shared host. The minimum is 128 MiB. The buffer pool resizes online since MySQL 5.7.5 and MariaDB 10.2.2, so `restart` is false on these versions.
+
 ## What it checks
 
 | Check | From MySQLTuner |

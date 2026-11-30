@@ -78,6 +78,64 @@ type Advice struct {
 	DocRef  string `json:"doc_ref,omitempty"` // PG docs URL for the threshold
 	// Database is set only for per-database checks under -all-databases.
 	Database string `json:"database,omitempty"`
+	// Change is the fix of the finding as data that a program can apply: a variable with its
+	// current and suggested value, or a maintenance task. It is nil when the finding has no
+	// fix of this kind, and always nil when Cause is set.
+	Change *Fix `json:"change,omitempty"`
+	// Cause is the ID of another finding of the same report whose change also fixes this one.
+	Cause string `json:"cause,omitempty"`
+}
+
+// Kinds of Fix.
+const (
+	FixSetting = "setting"
+	FixTask    = "task"
+)
+
+// Fix is the change that fixes one finding. It shows as "change" in the JSON report.
+//
+// A setting change names a server variable. Current and Suggested are values that SET GLOBAL
+// and SET PERSIST accept: a size is a number of bytes, for example "3221225472". Restart is
+// true when only a restart of the server applies the new value.
+//
+// A task change names a maintenance task in Recipe and its parameters in Params.
+type Fix struct {
+	Kind      string            `json:"kind"`
+	Setting   string            `json:"setting,omitempty"`
+	Current   string            `json:"current,omitempty"`
+	Suggested string            `json:"suggested,omitempty"`
+	Restart   bool              `json:"restart,omitempty"`
+	Recipe    string            `json:"recipe,omitempty"`
+	Params    map[string]string `json:"params,omitempty"`
+	Reason    string            `json:"reason,omitempty"`
+}
+
+// causeLinks maps a finding to the finding whose change fixes it too.
+var causeLinks = map[string]string{
+	"innodb.read-efficiency-low": "innodb.buffer-pool-smaller-than-data",
+}
+
+// LinkCauses sets Cause on each finding whose cause finding is in the same list, and removes
+// the Change of that finding. Only findings at level todo, warn or bad get a cause. The
+// order of the list does not change.
+func LinkCauses(advice []Advice) []Advice {
+	present := map[string]bool{}
+	for _, a := range advice {
+		if a.Level == Warn || a.Level == Bad || a.Level == Todo {
+			present[a.ID] = true
+		}
+	}
+	for i := range advice {
+		a := &advice[i]
+		if a.Level != Warn && a.Level != Bad && a.Level != Todo {
+			continue
+		}
+		if c, ok := causeLinks[a.ID]; ok && present[c] {
+			a.Cause = c
+			a.Change = nil
+		}
+	}
+	return advice
 }
 
 // rank maps a Level to its severity for filtering. Unknown ranks above Bad (see WorstLevel).

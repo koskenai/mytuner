@@ -83,7 +83,7 @@ func NewReport(version string, advice []Advice) *Report {
 	for _, a := range advice {
 		sum[a.Level.String()]++
 	}
-	r := &Report{ServerVersion: version, Advice: advice, Summary: sum}
+	r := &Report{ServerVersion: version, Advice: LinkCauses(advice), Summary: sum}
 	r.GradeLetter = r.computeGrade()
 	return r
 }

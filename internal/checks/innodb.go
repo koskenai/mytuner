@@ -115,9 +115,22 @@ func (InnoDBCheck) Run(ctx context.Context, p *Probe) []mytuner.Advice {
 			Message: fmt.Sprintf("innodb_buffer_pool_size is %s and the InnoDB data and indexes take %s.", hrBytes(bp), hrBytes(dataSize)),
 			DocRef:  p.docVar("innodb_buffer_pool_size")})
 	default:
-		add(mytuner.Advice{ID: "innodb.buffer-pool-smaller-than-data", Level: mytuner.Warn, Title: "Buffer pool smaller than the data",
+		a := mytuner.Advice{ID: "innodb.buffer-pool-smaller-than-data", Level: mytuner.Warn, Title: "Buffer pool smaller than the data",
 			Message: fmt.Sprintf("innodb_buffer_pool_size is %s, but the InnoDB data and indexes take %s.", hrBytes(bp), hrBytes(dataSize)),
-			Detail:  fmt.Sprintf("Set innodb_buffer_pool_size to at least %s if possible.", hrBytes(dataSize)), DocRef: p.docVar("innodb_buffer_pool_size")})
+			Detail:  fmt.Sprintf("Set innodb_buffer_pool_size to at least %s if possible.", hrBytes(dataSize)), DocRef: p.docVar("innodb_buffer_pool_size")}
+		budget, shared := p.memoryBudget()
+		sug := SuggestBufferPool(budget, shared, dataSize, p.bufferPoolUnit())
+		if sug > bp {
+			why := fmt.Sprintf("1.25 × the InnoDB data and indexes (%s), rounded up to the chunk size.", hrBytes(dataSize))
+			if budget > 0 && sug < dataSize*1.25 {
+				why = fmt.Sprintf("The InnoDB data and indexes take %s, but the buffer pool can use at most %s of the memory budget (%s).", hrBytes(dataSize), map[bool]string{true: "50%", false: "75%"}[shared], hrBytes(budget))
+			}
+			a.Detail = fmt.Sprintf("Set innodb_buffer_pool_size to %s. %s", hrBytes(sug), why)
+			// The buffer pool resizes online since MySQL 5.7.5 and MariaDB 10.2.2.
+			restart := !(p.MariaDB() && p.GE(10, 2, 2) || !p.MariaDB() && p.GE(5, 7, 5))
+			a.Change = &mytuner.Fix{Kind: mytuner.FixSetting, Setting: "innodb_buffer_pool_size", Current: fmt.Sprintf("%.0f", bp), Suggested: fmt.Sprintf("%.0f", sug), Restart: restart, Reason: why}
+		}
+		add(a)
 	}
 
 	out = append(out, innodbRedoLog(p, bp)...)
@@ -822,4 +835,58 @@ func innodbStorageType(p *Probe) string {
 		return "Mixed"
 	}
 	return "unknown"
+}
+
+// memoryBudget gives the memory that the server can use in bytes, 0 when unknown, and whether
+// the host is shared with other processes.
+func (p *Probe) memoryBudget() (float64, bool) {
+	if p.Host != nil && p.Host.Budget > 0 {
+		return float64(p.Host.Budget), !p.Host.Dedicated
+	}
+	if p.MemoryKnown {
+		return p.PhysicalMemory, false
+	}
+	return 0, false
+}
+
+// bufferPoolUnit is the size that the server rounds innodb_buffer_pool_size to:
+// innodb_buffer_pool_chunk_size × innodb_buffer_pool_instances.
+func (p *Probe) bufferPoolUnit() float64 {
+	chunk := p.VN("innodb_buffer_pool_chunk_size")
+	if chunk <= 0 {
+		chunk = 128 << 20
+	}
+	if n := p.VN("innodb_buffer_pool_instances"); n > 1 {
+		chunk *= n
+	}
+	return chunk
+}
+
+// SuggestBufferPool gives the suggested innodb_buffer_pool_size in bytes: 1.25 × the InnoDB
+// data and indexes, at most 75% of the memory budget (50% on a shared host), rounded up to a
+// multiple of unit, with a minimum of 128 MiB. A budget of 0 means unknown: no upper limit.
+func SuggestBufferPool(budget float64, shared bool, data, unit float64) float64 {
+	if unit <= 0 {
+		unit = 128 << 20
+	}
+	v := data * 1.25
+	if budget > 0 {
+		frac := 0.75
+		if shared {
+			frac = 0.50
+		}
+		if lim := budget * frac; v > lim {
+			// Round the limit down, so the pool stays inside it.
+			v = math.Floor(lim/unit) * unit
+			if v < 128<<20 {
+				v = 128 << 20
+			}
+			return v
+		}
+	}
+	v = math.Ceil(v/unit) * unit
+	if v < 128<<20 {
+		v = 128 << 20
+	}
+	return v
 }

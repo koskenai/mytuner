@@ -213,6 +213,7 @@ var generatedRuleIDs = []string{
 	"innodb.write-efficiency-unreliable",
 	"innodb_ahi.low-hit-ratio",
 	"innodb_ahi.single-partition",
+	"logs.container-output",
 	"logs.corruption",
 	"logs.error-verbosity-low",
 	"logs.error-verbosity-ok",
